@@ -31,7 +31,7 @@ export function Entrar({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
   const [codigo, escribirCodigo] = useState('')
   const [pideCodigo, pedirlo] = useState(false)
   const { aviso, esperando, hacer } = usarEnvio()
-  const registro = usar<{ disponible: boolean }>('/registro')
+  const registro = usar<{ disponible: boolean; soporte: string }>('/registro')
   const entrar = async () => {
     const r = await pedir<ConCodigo>('/sesion', json('POST', { correo, clave, codigo: pideCodigo ? codigo : '' }))
     if ('codigo_requerido' in r) pedirlo(true)
@@ -56,6 +56,7 @@ export function Entrar({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
           <p><a href="#/registro">Crear una cuenta para mi empresa</a></p>
         </>}
         <p className="suave">¿Tu empresa ya usa Argos? Pedí la cuenta a su administrador.</p>
+        {registro.datos?.soporte && <p className="suave">Soporte: <a href={`mailto:${registro.datos.soporte}`}>{registro.datos.soporte}</a></p>}
       </>}
     </form>
   )

@@ -126,7 +126,7 @@ def test_el_comprobante_vence(buzon):
 
 def test_sin_correo_configurado_el_registro_esta_apagado(monkeypatch):
     monkeypatch.delenv("ARGOS_SMTP_HOST", raising=False)
-    assert TestClient(main.app).get("/registro").json() == {"disponible": False}
+    assert TestClient(main.app).get("/registro").json() == {"disponible": False, "soporte": ""}
     assert pedir(nueva()).status_code == 503
 
 

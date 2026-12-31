@@ -69,7 +69,7 @@ def _nombre_libre(usuarios: Connection, nombre: str) -> None:
 
 @publico.get("/registro")
 def registro():
-    return {"disponible": correo.configurado()}
+    return {"disponible": correo.configurado(), "soporte": correo.soporte()}
 
 
 class Pedido(BaseModel):

@@ -17,9 +17,17 @@ def configurado() -> bool:
     return all(_v(n) for n in ("ARGOS_SMTP_HOST", "ARGOS_CORREO_ORIGEN"))
 
 
+def soporte() -> str:
+    """A dónde escribe una persona que necesita ayuda. Vacío si no se configuró."""
+    return _v("ARGOS_CORREO_SOPORTE")
+
+
 def enviar(para: str, asunto: str, cuerpo: str) -> None:
     mensaje = EmailMessage()
     mensaje["From"], mensaje["To"], mensaje["Subject"] = _v("ARGOS_CORREO_ORIGEN"), para, asunto
+    if soporte():
+        mensaje["Reply-To"] = soporte()
+        cuerpo += f"\n\n¿Necesitás ayuda? Escribí a {soporte()}"
     mensaje.set_content(cuerpo)
     # starttls (por defecto), ssl, o "no" para el buzón de prueba local.
     modo = _v("ARGOS_SMTP_SEGURIDAD") or "starttls"
