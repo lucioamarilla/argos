@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app import carga, main
-from app.db import fijar_empresa
+from app.db import CENTRAL, fijar_empresa
 
 CABEZA = "identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario"
 
@@ -70,9 +70,11 @@ def test_json():
 def api(conectar, monkeypatch):
     usuarios = conectar()
 
+    central = conectar(CENTRAL, "sync")
+
     @contextmanager
     def transaccion(base):
-        yield usuarios
+        yield central if base == CENTRAL else usuarios
 
     monkeypatch.setattr(main, "transaccion", transaccion)
     return TestClient(main.app), usuarios

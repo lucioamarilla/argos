@@ -370,7 +370,7 @@ FUENTES = {
 }
 
 
-def actualizar(central, fallidas: dict) -> None:
+def actualizar(central, fallidas: dict, cada: timedelta = CADA) -> None:
     ahora = datetime.now(timezone.utc)
     for fuente, (nombre, funcion) in FUENTES.items():
         with central.begin() as c:
@@ -381,7 +381,8 @@ def actualizar(central, fallidas: dict) -> None:
             ultimo, marca = c.execute(
                 text("SELECT ultimo_exito, marca FROM fuentes WHERE fuente_id = :f"), {"f": fuente}
             ).one()
-        if (ultimo and ahora - ultimo < CADA) or ahora - fallidas.get(fuente, ahora - CADA) < REINTENTO:
+        reciente = ahora - fallidas.get(fuente, ahora - CADA) < REINTENTO and cada == CADA
+        if (ultimo and ahora - ultimo < cada) or reciente:
             continue
         log.info("Sincronizando %s", fuente)
         inicio = time.monotonic()
@@ -389,13 +390,18 @@ def actualizar(central, fallidas: dict) -> None:
             with central.begin() as c:
                 nueva = funcion(c, marca or {})
                 c.execute(
-                    text("UPDATE fuentes SET ultimo_exito = now(), marca = CAST(:m AS jsonb) "
+                    text("UPDATE fuentes SET ultimo_exito = now(), ultimo_error = NULL, "
+                         "error_en = NULL, marca = CAST(:m AS jsonb) "
                          "WHERE fuente_id = :f"),
                     {"m": json.dumps(nueva), "f": fuente},
                 )
-        except Exception:
+        except Exception as error:
             log.exception("Falló %s; quedan los datos anteriores", fuente)
             fallidas[fuente] = ahora
+            with central.begin() as c:
+                c.execute(text("UPDATE fuentes SET ultimo_error = :t, error_en = now() "
+                               "WHERE fuente_id = :f"),
+                          {"t": f"{type(error).__name__}: {error}"[:200], "f": fuente})
         else:
             fallidas.pop(fuente, None)
             log.info("Listo %s en %.0f s", fuente, time.monotonic() - inicio)
@@ -447,12 +453,17 @@ def consultar_cve(conexion, cve: str) -> None:
         "v": ahora + (timedelta(days=7) if registro is not None else timedelta(hours=24))})
 
 
-def atender_cola(central, usuarios) -> int:
+def atender_cola(central, usuarios, actualizar_ya: threading.Event | None = None) -> int:
     with usuarios.connect() as c:
         pendientes = c.execute(text(
             "SELECT DISTINCT cve_id FROM cola_busquedas WHERE estado = 'pendiente' LIMIT 20"
         )).scalars().all()
-    for cve in pendientes:
+    if "ACTUALIZAR" in pendientes and actualizar_ya:
+        actualizar_ya.set()
+        with usuarios.begin() as c:
+            c.execute(text("UPDATE cola_busquedas SET estado = 'resuelto', resuelta = now() "
+                           "WHERE cve_id = 'ACTUALIZAR' AND estado = 'pendiente'"))
+    for cve in [p for p in pendientes if p != "ACTUALIZAR"]:
         try:
             with central.begin() as c:
                 vigente = c.execute(
@@ -483,21 +494,26 @@ def main() -> None:
         sys.exit(1 if fallidas else 0)
 
     # La cola va en otro hilo: la primera carga tarda y no puede frenar las búsquedas.
+    pedido = threading.Event()
+
     def cola():
         while True:
             try:
-                atender_cola(central, usuarios)
+                atender_cola(central, usuarios, pedido)
             except Exception:
                 log.exception("Falló la cola")
             time.sleep(5)
 
     threading.Thread(target=cola, daemon=True).start()
+    cada = CADA
     while True:
         try:
-            actualizar(central, fallidas)
+            actualizar(central, fallidas, cada)
         except Exception:
             log.exception("Falló la actualización")
-        time.sleep(60)
+        # "Actualizar ahora": todo lo que tenga más de 10 minutos.
+        cada = timedelta(minutes=10) if pedido.wait(60) else CADA
+        pedido.clear()
 
 
 if __name__ == "__main__":

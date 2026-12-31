@@ -11,6 +11,7 @@ import { Logo } from './comunes'
 import { Cve } from './cve'
 import { Fuentes } from './fuentes'
 import { Grupo, Grupos } from './grupos'
+import { Historial } from './historial'
 import { Inicio } from './inicio'
 import { Pc } from './pc'
 import { Reportes } from './reporte'
@@ -73,7 +74,7 @@ function App() {
   function contenido() {
     if (error) return <p className="aviso" role="alert">{error}</p>
     if (!empresas) return <p className="suave" role="status">Mirando…</p>
-    if (raiz === 'fuentes') return <Fuentes />
+    if (raiz === 'fuentes') return <Fuentes empresa={empresa?.empresa_id} />
     if (raiz === 'nueva' || !empresas.length) return <>
       <Logo tamano={88} />
       <h1>{empresas.length ? 'Nueva empresa' : 'Argos todavía no ve ningún equipo.'}</h1>
@@ -85,6 +86,7 @@ function App() {
     // La clave fuerza a empezar de cero al cambiar de empresa.
     if (pagina === 'grupos') return detalle ? <Grupo key={detalle} empresa={e} grupo={detalle} /> : <Grupos key={e} empresa={e} />
     if (pagina === 'pc' && detalle) return <Pc key={detalle} empresa={e} equipo={detalle} />
+    if (pagina === 'historial') return <Historial key={e} empresa={e} />
     if (pagina === 'reportes') return <Reportes key={e + detalle} empresa={e} grupo={detalle} />
     if (pagina === 'cargar') return <Cargar key={e} empresa={empresa} />
     if (pagina === 'cve') return <Cve key={e} empresa={e} cve={detalle} />
@@ -99,6 +101,7 @@ function App() {
           {enlace('inicio', 'Inicio')}
           {enlace('grupos', 'Grupos')}
           {enlace('cve', '¿Nos afecta?')}
+          {enlace('historial', 'Historial')}
           {enlace('reportes', 'Reportes')}
           {enlace('fuentes', 'Fuentes', '#/fuentes')}
         </nav>}

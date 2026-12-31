@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import carga, consultas, reportes
+from app import carga, consultas, historial, reportes
 from app import empresas as empresas_db
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
@@ -102,10 +102,12 @@ def _cargar(empresa_id: uuid.UUID, leer, contenido: bytes, solo_revisar: bool) -
         lectura = leer(contenido)
     except carga.ArchivoInvalido as error:
         raise HTTPException(422, str(error)) from None
-    with de_empresa(empresa_id) as (_, usuarios):
+    with de_empresa(empresa_id) as (central, usuarios):
         if solo_revisar:
             return carga.revisar(usuarios, lectura)
-        return carga.guardar(usuarios, empresa_id, lectura)
+        resultado = carga.guardar(usuarios, empresa_id, lectura)
+        historial.registrar(central, usuarios, empresa_id)
+        return resultado
 
 
 @app.post("/empresas/{empresa_id}/carga")
@@ -129,6 +131,23 @@ async def cargar(empresa_id: uuid.UUID, pedido: Request, revisar: bool = False):
 def fuentes():
     with transaccion(CENTRAL) as central:
         return consultas.estado_fuentes(central)
+
+
+@app.get("/empresas/{empresa_id}/historial")
+def ver_historial(empresa_id: uuid.UUID):
+    with de_empresa(empresa_id) as (central, usuarios):
+        return historial.ver(central, usuarios, empresa_id)
+
+
+@app.post("/empresas/{empresa_id}/fuentes/actualizar", status_code=202)
+def actualizar_fuentes(empresa_id: uuid.UUID):
+    """Deja el pedido; lo atiende la sincronización, que es la única que escribe fuentes."""
+    with de_empresa(empresa_id) as (_, usuarios):
+        usuarios.execute(text(
+            "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, 'ACTUALIZAR') "
+            "ON CONFLICT (empresa_id, cve_id) WHERE estado = 'pendiente' DO NOTHING"
+        ), {"e": empresa_id})
+    return {"pedido": True}
 
 
 @app.get("/empresas/{empresa_id}/resumen")

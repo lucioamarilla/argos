@@ -44,6 +44,7 @@ function queHacer(q: FichaEquipo): [string, string] {
       .map((p) => `${nombre(p)} (${p.motivos[0] ?? 'sin datos'})`)
     if (q.sistema.estado === 'no_lo_se') dudas.unshift(`${q.sistema.titulo} (${q.sistema.motivos[0] ?? 'sin datos'})`)
     dudas.push(...q.avisos)
+    if (q.viejo) dudas.unshift('el inventario tiene más de 30 días')
     return ['No sé si está al día.', dudas.length ? `Revisá a mano: ${dudas.slice(0, 8).join('; ')}${dudas.length > 8 ? ` y ${dudas.length - 8} más` : ''}.`
       : 'No trae ningún programa.']
   }
@@ -121,7 +122,6 @@ export function Pc({ empresa, equipo }: { empresa: string; equipo: string }) {
     <Carga de={ficha}>{(q) => {
       const [titulo, detalle] = queHacer(q)
       const despues = q.programas.slice(1).filter((p) => p.fallas_total > 0)
-      const vieja = !!q.fecha_inventario && Date.now() - Date.parse(q.fecha_inventario) > 30 * 864e5
       return <>
         <p className="migas"><a href={`#/e/${empresa}/grupos`}>grupos</a> / <a href={`#/e/${empresa}/grupos/${q.grupo_id}`}>{q.grupo}</a> / {q.nombre}</p>
         <div className="encabezado-pc">
@@ -138,7 +138,7 @@ export function Pc({ empresa, equipo }: { empresa: string; equipo: string }) {
               <dt>Inventario</dt><dd className="mono">{fecha(q.fecha_inventario)}</dd>
               <dt>Visto por última vez</dt><dd className="mono">{fecha(q.visto)}</dd>
             </dl>
-            {vieja && <p className="aviso">El inventario tiene más de 30 días: la PC puede haber cambiado.</p>}
+            {q.viejo && <p className="aviso">El inventario tiene más de 30 días: la PC puede haber cambiado. Volvé a cargarlo.</p>}
             {(despues.length > 0 || q.sistema.soporte === 'sin_soporte') && <>
               <h3>Después</h3>
               {despues.map((p) => <p key={p.programa_id}>Actualizar {nombre(p)}.</p>)}

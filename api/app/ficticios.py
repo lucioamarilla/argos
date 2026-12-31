@@ -9,8 +9,8 @@ import hashlib
 import json
 import random
 
-from app import carga, empresas
-from app.db import USUARIOS, fijar_empresa, motor
+from app import carga, empresas, historial
+from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
 
 SEMILLA = 2026
 EMPRESAS = {
@@ -171,13 +171,14 @@ def main() -> None:
         lecturas = [carga.leer_csv(a_csv([e for e in equipos if "paquetes" not in e]).encode())]
         lecturas += [carga.leer_json(json.dumps(e).encode()) for e in con_paquetes]
         creados = actualizados = errores = 0
-        with api.begin() as c:
+        with motor(CENTRAL, "api").begin() as central, api.begin() as c:
             fijar_empresa(c, empresa_id)
             for lectura in lecturas:
                 r = carga.guardar(c, empresa_id, lectura)
                 creados += r["equipos_creados"]
                 actualizados += r["equipos_actualizados"]
                 errores += len(r["errores"])
+            historial.registrar(central, c, empresa_id)
         print(f"{empresa}: {creados} creados, {actualizados} actualizados, {errores} errores")
 
 

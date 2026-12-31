@@ -2,7 +2,7 @@
 
 ## Estado
 **Fase 2 en curso. El usuario pidió (31/12/2026) seguir hasta el final sin frenar entre etapas.**
-Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 a 8 hechas.
+Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 a 9 hechas.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
@@ -85,6 +85,19 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
   SQL Server, Visual C++ Redistributable, Foxit, Exchange y SharePoint.
 - `python -m app.ficticios` ahora carga directo en la base y actualiza las empresas si ya existen.
 
+## Etapa 9: historial, fuentes y primer uso
+- Historial (`app/historial.py`): una foto por empresa, lo que cambió y la cuenta por día. Se saca al
+  cargar y al abrir Historial si las fuentes se actualizaron después. Si nadie lo abre, no hay barra
+  de esas semanas.
+- "Corregido" solo si cambió lo instalado y la falla ya no está. Se distingue de: publicada nueva,
+  retirada por la fuente, ya no se puede confirmar, programa quitado.
+- Fuentes: para qué sirve cada una, último error y botón "Actualizar ahora" (deja un pedido en la cola;
+  la sincronización baja lo que tenga más de 10 minutos). Primer uso con los tres pasos.
+- Un inventario de más de 30 días ya no puede salir "sin fallas conocidas" (queda "no lo sé") y se avisa.
+  La especificación pedía solo avisar; se cambió por la regla de no dar por bueno lo que no se sabe.
+- Comprobado cargando dos veces una empresa de prueba con actualizaciones, un programa quitado y uno
+  que volvió a una versión vieja.
+
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).
   En Chrome se ignoran los CVE que solo NVD le adjudica (incluye fallas de ChromeOS).
@@ -107,7 +120,6 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Recorrer la interfaz en un navegador real (usuario).
 - `git push` (el repositorio local está adelantado respecto de `origin`).
 - Un Chrome viejo muestra miles de fallas (5277 en 124.0.6367.201); se listan 20 por programa.
-- Un inventario viejo se muestra con su fecha, pero no cambia el estado.
 - **7-Zip en Windows nunca sale verde:** para 5 CVE (CVE-2022-47111, -47112, CVE-2023-40481,
   CVE-2025-11001, -11002) CVE List y NVD solo dicen qué versión estaba afectada, no cuál corrige.
   Propuesta sin aprobar: leer https://www.7-zip.org/history.txt (cubre 11001/11002) y una tabla

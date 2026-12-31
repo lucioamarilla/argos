@@ -1,5 +1,6 @@
 import { usar, type ResumenEmpresa } from './api'
 import { AvisoFuentes, Barra, Carga, Ojo, equipos } from './comunes'
+import { PrimerUso } from './primero'
 
 function titular(r: ResumenEmpresa) {
   const { alerta, desactualizado, no_lo_se } = r.por_estado
@@ -13,11 +14,7 @@ export function Inicio({ empresa }: { empresa: string }) {
   const resumen = usar<ResumenEmpresa>(`/empresas/${empresa}/resumen`)
   return (
     <Carga de={resumen}>{(r) => r.equipos_total === 0 ? (
-      <>
-        <h1>Argos todavía no ve ningún equipo.</h1>
-        <p className="suave">Subí un archivo con tus equipos para saber qué actualizar primero.</p>
-        <p><a className="boton" href={`#/e/${empresa}/cargar`}>Cargar equipos</a></p>
-      </>
+      <PrimerUso empresa={empresa} />
     ) : (
       <div className="columnas">
         <section>
@@ -58,6 +55,7 @@ export function Inicio({ empresa }: { empresa: string }) {
             <h3>De {equipos(r.por_estado.no_lo_se)} no lo sé.</h3>
             <p className="suave">Les falta algún dato o tienen programas que Argos no puede evaluar. Entrá a cada uno para ver por qué.</p>
           </>}
+          {r.sin_noticias > 0 && <p className="aviso">{equipos(r.sin_noticias)} sin inventario nuevo hace más de 30 días: no los doy por buenos.</p>}
           {r.sin_soporte > 0 && <p className="aviso">{equipos(r.sin_soporte)} con un sistema operativo sin soporte.</p>}
         </aside>
       </div>

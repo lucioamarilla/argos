@@ -113,3 +113,14 @@ dd { margin: 0; }
 .fila-reporte { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; }
 .vista { width: 100%; height: 80vh; border: 1px solid var(--borde); background: #fff; }
 @media (max-width: 700px) { .vista { display: none; } }
+
+.suceso { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; list-style: none; cursor: pointer; }
+.suceso small { display: block; }
+.semanas { margin: 0; }
+.semanas ol { display: flex; align-items: flex-end; gap: 16px; padding: 0; list-style: none; border-bottom: 1px solid var(--borde); }
+.semanas li { flex: 1; max-width: 48px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.semanas .columna { width: 100%; background: var(--borde); }
+.semanas .columna.ultima { background: var(--alerta); }
+.pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 32px; padding: 0; list-style: none; counter-reset: paso; }
+.pasos li { border-top: 1px solid var(--borde); counter-increment: paso; }
+.pasos li::before { content: counter(paso); display: block; margin-top: 12px; color: var(--acento); font: 32px 'JetBrains Mono', monospace; }

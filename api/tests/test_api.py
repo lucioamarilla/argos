@@ -175,3 +175,40 @@ def test_la_ficha_del_cve_junta_reglas_paquetes_y_windows(api):
     assert r.status_code == 200
     programas = " | ".join(c["programa"] for c in r.json()["ficha"]["correcciones"])
     assert "Paquete openssl en Debian 12" in programas and "compilación 99999" in programas
+
+
+def test_cargar_dos_veces_queda_en_el_historial(api):
+    cliente, usuarios = api
+    e, _, _ = cargar(usuarios, [])
+    fila = ("identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;compilacion\n"
+            "a;PC-A;Ventas;windows 11;25H2;Google Chrome;{};;10.0.99999.100\n")
+
+    def subir(version):
+        r = cliente.post(f"/empresas/{e}/carga", content=fila.format(version).encode(),
+                         headers={"content-type": "text/csv"})
+        assert r.status_code == 200
+        return cliente.get(f"/empresas/{e}/historial").json()
+
+    assert [x["tipo"] for x in subir("120.0.0.9")["eventos"]] == ["inicio"]
+    h = subir("120.0.0.10")
+    corregido = [x for x in h["eventos"] if x["tipo"] == "corregido"]
+    assert corregido[0]["nombre"] == "Google Chrome" and corregido[0]["equipos"] == ["PC-A"]
+    assert corregido[0]["en_ataques"] == 1 and h["semanas"][-1]["en_ataques"] == 0
+
+
+def test_un_inventario_viejo_no_queda_en_verde(api):
+    cliente, usuarios = api
+    e, _, (q,) = cargar(usuarios, [AL_DIA])
+    usuarios.execute(text("UPDATE equipos SET fecha_inventario = current_date - 45"))
+    pc = cliente.get(f"/empresas/{e}/equipos/{q}").json()
+    assert pc["estado"] == "no_lo_se" and pc["viejo"]
+    assert cliente.get(f"/empresas/{e}/resumen").json()["sin_noticias"] == 1
+
+
+def test_actualizar_ahora_deja_un_solo_pedido(api):
+    cliente, usuarios = api
+    e, _, _ = cargar(usuarios, [])
+    for _ in range(2):
+        assert cliente.post(f"/empresas/{e}/fuentes/actualizar").status_code == 202
+    assert usuarios.execute(text(
+        "SELECT count(*) FROM cola_busquedas WHERE cve_id = 'ACTUALIZAR'")).scalar_one() == 1

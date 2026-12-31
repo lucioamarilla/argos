@@ -5,7 +5,7 @@ RLS filtra, así que lo de otra empresa directamente no existe.
 """
 from collections import Counter
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import cmp_to_key
 
 from sqlalchemy import Connection, bindparam, text
@@ -18,6 +18,8 @@ from app.soporte import SIN_SOPORTE, soporte
 
 ESTADOS = (evaluacion.ALERTA, evaluacion.DESACTUALIZADO, NO_SE, evaluacion.SIN_FALLAS)
 
+# Pasado este tiempo, lo que decía el inventario ya no alcanza para dar algo por bueno.
+INVENTARIO_VIGENTE = timedelta(days=30)
 _EQUIPOS = ("SELECT equipo_id, grupo_id, identificador, nombre, sistema, version_sistema,"
             " fecha_inventario, compilacion, kernel_paquete, avisos, visto FROM equipos")
 _PROGRAMAS = ("SELECT programa_id, p.equipo_id, nombre_original, version, origen,"
@@ -44,7 +46,8 @@ def _evaluar_lote(central: Connection, filas) -> tuple[Datos, dict]:
 
 def cobertura(central: Connection) -> list[dict]:
     return [dict(f) for f in central.execute(text(
-        "SELECT fuente_id, nombre, ultimo_exito, cobertura_desde FROM fuentes ORDER BY fuente_id"
+        "SELECT fuente_id, nombre, ultimo_exito, cobertura_desde, ultimo_error, error_en "
+        "FROM fuentes ORDER BY fuente_id"
     )).mappings()]
 
 
@@ -92,7 +95,7 @@ def sistemas_de(central: Connection, usuarios: Connection, equipos) -> dict:
     return {e.equipo_id: r for e, r in zip(equipos, resultados)}
 
 
-def _ficha_equipo(equipo, propios: list, so) -> dict:
+def ficha_equipo(equipo, propios: list, so) -> dict:
     """`propios`: pares (fila, resultado) de ese equipo; `so`: sus parches del sistema."""
     estado_so, explicacion = soporte(equipo.sistema, equipo.version_sistema)
     por_producto: dict[str, set] = {}
@@ -102,10 +105,14 @@ def _ficha_equipo(equipo, propios: list, so) -> dict:
     # Lo que el script no pudo leer, o un inventario sin programas, no puede quedar en verde.
     if equipo.avisos or (not propios and not so.con_paquetes):
         estados.append(NO_SE)
+    visto = equipo.fecha_inventario or (equipo.visto.date() if equipo.visto else None)
+    viejo = bool(visto) and date.today() - visto > INVENTARIO_VIGENTE
+    if viejo:
+        estados.append(NO_SE)
     return {
         "equipo_id": equipo.equipo_id, "grupo_id": equipo.grupo_id,
         "identificador": equipo.identificador, "nombre": equipo.nombre,
-        "fecha_inventario": equipo.fecha_inventario, "visto": equipo.visto,
+        "fecha_inventario": equipo.fecha_inventario, "visto": equipo.visto, "viejo": viejo,
         "avisos": list(equipo.avisos),
         "estado": peor(estados),
         "programas": {p: peor(e) for p, e in por_producto.items()},
@@ -141,7 +148,7 @@ def estado_equipo(central: Connection, usuarios: Connection, equipo_id) -> dict 
     propios = [(f, resultados[programa_de(f)]) for f in filas]
     propios.sort(key=lambda par: ESTADOS.index(par[1].estado))
     so = sistemas_de(central, usuarios, [equipo])[equipo.equipo_id]
-    ficha = _ficha_equipo(equipo, propios, so)
+    ficha = ficha_equipo(equipo, propios, so)
     ficha["sistema"]["fallas"] = [asdict(f) | {"requiere_pro": f.requiere_pro}
                                   for f in so.ordenadas[:20]]
     ficha["programas"] = [_ficha_programa(f, r, maximo=20) for f, r in propios]
@@ -176,7 +183,7 @@ def resumen_de(equipos, filas, resultados, grupos: dict, sistemas: dict) -> dict
             estados, afectados = acciones.setdefault("sistema:" + so.nombre, (set(), set()))
             estados.add(so.estado)
             afectados.add(equipo.equipo_id)
-    fichas = [_ficha_equipo(e, por_equipo.get(e.equipo_id, []), sistemas[e.equipo_id])
+    fichas = [ficha_equipo(e, por_equipo.get(e.equipo_id, []), sistemas[e.equipo_id])
               for e in equipos]
     fichas.sort(key=lambda f: ESTADOS.index(f["estado"]))
     urgentes = sorted(fallas.values(), key=lambda par: (
@@ -195,6 +202,7 @@ def resumen_de(equipos, filas, resultados, grupos: dict, sistemas: dict) -> dict
         "estado": peor(f["estado"] for f in fichas),
         "equipos_total": len(fichas),
         "por_estado": {e: cuenta[e] for e in ESTADOS},
+        "sin_noticias": sum(f["viejo"] for f in fichas),
         "sin_soporte": sum(f["sistema"]["soporte"] == SIN_SOPORTE for f in fichas),
         "acciones": lista,
         "urgentes": [{"cve": f.cve, "en_kev": f.en_kev, "epss": f.epss, "equipos": len(q)}

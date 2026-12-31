@@ -20,6 +20,7 @@ export type Equipo = Ref & {
   estado: Estado; programas: Record<string, Estado>; sistema: Sistema
 }
 export type Fuente = {
+  ultimo_error: string | null; error_en: string | null
   fuente_id: string; nombre: string; ultimo_exito: string | null
   cobertura_desde: string | null; al_dia?: boolean
 }
@@ -27,8 +28,15 @@ export type GrupoCorto = {
   grupo_id: string; nombre: string; equipos_total: number; por_estado: PorEstado
 }
 type Totales = {
-  equipos_total: number; por_estado: PorEstado; sin_soporte: number; acciones: Accion[]
+  equipos_total: number; por_estado: PorEstado; sin_soporte: number; sin_noticias: number; acciones: Accion[]
   no_reconocidos: { nombre: string; instalaciones: number }[]; cobertura: Fuente[]
+}
+export type Evento = {
+  momento: string; nombre: string; equipos: string[]; fallas: number; en_ataques: number
+  tipo: 'inicio' | 'corregido' | 'nueva' | 'cambio' | 'sin_evaluar' | 'retirada' | 'quitado' | 'equipo_nuevo' | 'pendiente'
+}
+export type HistorialDatos = {
+  eventos: Evento[]; semanas: { dia: string; en_ataques: number; equipos: number }[]; cobertura: Fuente[]
 }
 export type ResumenEmpresa = Totales & { grupos: GrupoCorto[] }
 export type ResumenGrupo = Totales & { grupo_id: string; nombre: string; equipos: Equipo[] }
@@ -43,7 +51,7 @@ export type Programa = {
   inciertas_total: number; sin_correccion: number; actualizar_a: string | null; motivos: string[]
 }
 export type FichaEquipo = Omit<Equipo, 'programas'> & {
-  grupo_id: string; grupo: string; fecha_inventario: string | null; avisos: string[]; visto: string | null
+  grupo_id: string; grupo: string; fecha_inventario: string | null; avisos: string[]; visto: string | null; viejo: boolean
   programas: Programa[]; cobertura: Fuente[]
 }
 
