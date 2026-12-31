@@ -315,7 +315,8 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
         if res.estado == DESACTUALIZADO and (t is None or ahora - t > VIGENCIA_FUENTE):
             res.motivos.append("No se sabe si alguna está en CISA KEV")
     elif not viejas and not res.inciertas and not abandonada:
-        if not por_cve and not datos.por_producto.get((que.producto, ecosistema)):
+        # Ni un solo aviso para este programa o paquete: no hubo contra qué comparar.
+        if not por_cve:
             res.motivos.append("No hay datos cargados para este programa")
         else:
             res.estado = SIN_FALLAS
@@ -350,6 +351,12 @@ def juzgar_cve(programa: Programa, resultado: Resultado, datos: Datos, cve: str,
     if que is None:
         return NO_SE
     if not any(r.cve == cve and r.producto == que.producto for r in datos.reglas):
+        # Edge usa Chromium: que Microsoft no se haya pronunciado sobre un CVE de Chrome
+        # no lo descarta.
+        if que.producto == "edge" and any(
+                r.cve == cve and r.producto == "chrome" and r.fuente == "cvelist"
+                for r in datos.reglas):
+            return NO_SE
         return None
     if any(f.cve == cve for f in resultado.fallas):
         return "afecta"

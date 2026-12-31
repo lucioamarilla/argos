@@ -96,7 +96,7 @@ export function Grupo({ empresa, grupo }: { empresa: string; grupo: string }) {
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr><th scope="row">equipos con fallas</th>{COLUMNAS.map(([id]) =>
+              <tfoot><tr><th scope="row">equipos con fallas conocidas</th>{COLUMNAS.map(([id]) =>
                 <td key={id} className="mono">{r.acciones.find((a) => a.producto === id)?.equipos.length ?? (id === 'otro' ? '?' : 0)}</td>)}</tr></tfoot>
             </table>
           </div>

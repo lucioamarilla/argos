@@ -1,0 +1,41 @@
+﻿orden;prioridad;tipo;plataformas;nombre;fabricante;versiones_a_cubrir;estado_soporte;uso;fuente_uso;respaldo;kev_total;kev_desde_2025;nota
+1;1;Componente;"Windows; Linux";OpenSSH;OpenBSD;Según distribución;;;;Estimación;1;1;
+2;1;Componente;"Windows; Linux";OpenSSL;OpenSSL;Según distribución;;;;Estimación;1;0;
+3;1;Componente;Linux;Kernel Linux;Kernel.org;Según distribución;;;;Estimación;33;17;
+4;1;Componente;Linux;sudo;Sudo Project;Según distribución;;;;Estimación;2;1;
+5;1;Componente;Linux;glibc;GNU;Según distribución;;;;Estimación;1;0;
+6;1;Componente;Linux;bash;GNU;Según distribución;;;;Estimación;3;1;
+7;1;Aplicación;"Windows; Linux";Microsoft Edge;Microsoft;Última estable;;56,8% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;5;0;Hereda fallas de Chromium
+8;1;Aplicación;"Windows; Linux";Google Chrome;Google;Última estable;;50,1% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;73;14;
+9;1;Aplicación;"Windows; Linux";.NET y .NET Framework;Microsoft;Versiones con soporte;;25,0% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;6;2;
+10;1;Aplicación;"Windows; Linux";Mozilla Firefox;Mozilla;Estable y ESR;;22,8% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;13;1;
+11;1;Aplicación;"Windows; Linux";WinRAR;RARLAB;Última estable;;"Sin dato de uso; 80,6% de instalaciones muy atrasadas";UpdateStar, dic 2026;Medido;5;2;
+12;1;Aplicación;"Windows; Linux";7-Zip;7-Zip;Última estable;;"Sin dato de uso; 61,2% de instalaciones muy atrasadas";UpdateStar, dic 2026;Medido;1;1;
+13;1;Aplicación;"Windows; Linux";MySQL;Oracle;Versiones con soporte;;40% de encuestados;OpenLogic 2024, encuesta a organizaciones;Encuesta;0;0;
+14;1;Aplicación;"Windows; Linux";PostgreSQL;PostgreSQL;Versiones con soporte;;37% de encuestados;OpenLogic 2024, encuesta a organizaciones;Encuesta;0;0;
+15;1;Aplicación;"Windows; Linux";NGINX;F5;Versiones con soporte;;36% de encuestados;OpenLogic 2024, encuesta a organizaciones;Encuesta;0;0;
+16;1;Aplicación;"Windows; Linux";Apache HTTP Server;Apache;2.4;;35% de encuestados;OpenLogic 2024, encuesta a organizaciones;Encuesta;5;2;
+17;1;Aplicación;"Windows; Linux";MariaDB;MariaDB;Versiones con soporte;;27% de encuestados;OpenLogic 2024, encuesta a organizaciones;Encuesta;0;0;
+18;1;Aplicación;"Windows; Linux";Apache Tomcat;Apache;Versiones con soporte;;25% de encuestados;OpenLogic 2024, encuesta a organizaciones;Encuesta;7;3;
+19;1;Aplicación;"Windows; Linux";PHP;PHP Group;Versiones con soporte;;Sin dato público;;Estimación;5;2;
+20;1;Aplicación;"Windows; Linux";Docker;Docker;Versiones con soporte;;45% de encuestados;OpenLogic 2024, encuesta a organizaciones;Encuesta;1;0;
+21;1;Aplicación;"Windows; Linux";Java (Oracle JRE/JDK);Oracle;Versiones con soporte;;Sin dato público;;Estimación;13;0;
+22;1;Aplicación;Windows;Adobe Acrobat y Reader;Adobe;Última estable;;19,1% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;24;3;
+23;1;Aplicación;Windows;Microsoft Office;Microsoft;"Microsoft 365; 2024";2016, 2019 y 2021 sin soporte;13,5% de PC de pymes (parece bajo);Acronis, PC de pymes, ene-may 2026;Medido;42;7;
+24;2;Aplicación;"Windows; Linux";VLC;VideoLAN;Última estable;;Sin dato público;;Estimación;0;0;
+25;2;Aplicación;"Windows; Linux";Zoom;Zoom;Última estable;;1,6% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;0;0;
+26;2;Aplicación;"Windows; Linux";Microsoft Teams;Microsoft;Última estable;;Sin dato público;;Estimación;0;0;
+27;2;Aplicación;"Windows; Linux";Thunderbird;Mozilla;Estable;;0,8% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;7;0;
+28;2;Aplicación;"Windows; Linux";TeamViewer;TeamViewer;Última estable;;Sin dato público;;Estimación;1;0;
+29;2;Aplicación;"Windows; Linux";AnyDesk;AnyDesk;Última estable;;Sin dato público;;Estimación;0;0;
+30;2;Aplicación;"Windows; Linux";ScreenConnect (cliente);ConnectWise;Última estable;;Sin dato público;;Estimación;4;3;Servidor solo en Windows
+31;2;Aplicación;"Windows; Linux";VNC (UltraVNC, TightVNC, RealVNC);Varios;Última estable;;Sin dato público;;Estimación;0;0;
+32;2;Aplicación;"Windows; Linux";LibreOffice;The Document Foundation;Última estable;;1,5% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;0;0;
+33;2;Aplicación;"Windows; Linux";SQL Server;Microsoft;Versiones con soporte;;29,8% de PC de pymes (puede incluir componentes);Acronis, PC de pymes, ene-may 2026;Medido;2;1;Linux vía contenedor o instalación nativa
+34;2;Aplicación;Windows;Notepad++;Don Ho;Última estable;;Sin dato público;;Estimación;1;1;
+35;2;Aplicación;Windows;Visual C++ Redistributable;Microsoft;Versiones con soporte;;7,5% de PC de pymes (incluye Visual Studio);Acronis, PC de pymes, ene-may 2026;Medido;0;0;
+36;2;Aplicación;Windows;Foxit PDF;Foxit;Última estable;;1,7% de PC de pymes;Acronis, PC de pymes, ene-may 2026;Medido;0;0;
+37;2;Aplicación;Windows;Exchange Server;Microsoft;Versiones con soporte;;Sin dato público;;Estimación;18;2;Solo servidores
+38;2;Aplicación;Windows;SharePoint Server;Microsoft;Versiones con soporte;;Sin dato público;;Estimación;15;11;Solo servidores
+39;Detectar y avisar;Aplicación;Windows;Microsoft Office 2016 y 2019;Microsoft;"2016; 2019";Terminó 10/2025;Siguen en 9,8% de PC de Acronis (con Office 2016/2019 en PC de pymes);Acronis, PC de pymes, ene-may 2026;Medido;;;
+40;Detectar y avisar;Aplicación;Windows;Microsoft Office 2021;Microsoft;2021;Terminó 10/2026;;;Medido;;;

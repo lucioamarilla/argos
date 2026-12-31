@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.catalogo import reconocer
-from app.evaluacion import Datos, Programa, Regla, evaluar, peor
+from app.evaluacion import Datos, Programa, Regla, evaluar, juzgar_cve, peor
 
 AHORA = datetime(2026, 12, 31, tzinfo=timezone.utc)
 CVE = "CVE-2024-0001"
@@ -126,3 +126,29 @@ def test_una_distro_que_dejo_de_avisar_no_dice_que_esta_bien(sistema, version_so
     # Lo que sí se sabe que le falta se sigue avisando.
     vieja = Programa("firefox", "99.0", "distro", sistema, version_so)
     assert evaluar(vieja, d, AHORA).estado == "desactualizado"
+
+
+@pytest.mark.parametrize("nombre, sistema, version_so, fuente, paquete_con_avisos", [
+    # Debian estable solo publica avisos de firefox-esr; Ubuntu, solo de firefox.
+    ("firefox", "debian", "12", "debian", "firefox-esr"),
+    ("firefox-esr", "ubuntu", "22.04", "ubuntu", "firefox"),
+])
+def test_un_paquete_sin_ningun_aviso_no_dice_que_esta_bien(
+        nombre, sistema, version_so, fuente, paquete_con_avisos):
+    d = datos(Regla(CVE, fuente, "sin_corregir", "firefox", paquete=paquete_con_avisos,
+                    ecosistema=f"{sistema}:{version_so}"))
+    programa = Programa(nombre, "0.1-1", "distro", sistema, version_so)
+    assert evaluar(programa, d, AHORA).estado == "no_lo_se"
+
+
+def test_un_cve_de_chrome_sin_respuesta_de_microsoft_no_descarta_a_edge():
+    edge = Programa("Microsoft Edge", "150.0.0.0", sistema="windows")
+    d = datos(REGLA, Regla("CVE-2024-0002", "msrc", "corregida", "edge", hasta="140.0.0.0"))
+    assert juzgar_cve(edge, evaluar(edge, d, AHORA), d, CVE, AHORA) == "no_lo_se"
+
+
+def test_un_cve_que_nvd_solo_le_adjudica_a_chrome_no_alcanza_a_edge():
+    edge = Programa("Microsoft Edge", "150.0.0.0", sistema="windows")
+    d = datos(Regla(CVE, "nvd", "rango", "chrome", hasta="124.0.6367.201"),
+              Regla("CVE-2024-0002", "msrc", "corregida", "edge", hasta="140.0.0.0"))
+    assert juzgar_cve(edge, evaluar(edge, d, AHORA), d, CVE, AHORA) is None

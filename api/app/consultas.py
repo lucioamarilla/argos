@@ -38,7 +38,8 @@ def _evaluar_lote(central: Connection, filas) -> tuple[Datos, dict]:
     """Lee la base central una vez y evalúa cada combinación distinta una sola vez."""
     programas = {_programa(f) for f in filas}
     productos = {que.producto for p in programas if (que := reconocer(p.nombre))}
-    datos = cargar_datos(central, productos)
+    # Las reglas de Chrome hacen falta para juzgar un CVE en Edge.
+    datos = cargar_datos(central, productos | ({"chrome"} if "edge" in productos else set()))
     return datos, {p: evaluar(p, datos) for p in programas}
 
 

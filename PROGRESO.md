@@ -1,7 +1,8 @@
 # Progreso de Argos
 
 ## Estado
-**Las 4 etapas están terminadas (31/12/2026). Falta que el usuario recorra la interfaz.**
+**Fase 1 (etapas 1 a 4) terminada. Etapa 5 (revisión) hecha el 31/12/2026, esperando aprobación.**
+Fase 2: `docs/diseno/prompt-argos-fase2.md`. Sigue la etapa 6 (detalle de falla y reporte PDF).
 Interfaz y API: http://127.0.0.1:8000
 
 ## Formato de carga (aprobado)
@@ -33,6 +34,18 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
   Recorrido con las 4 empresas en 1440×900 y 390×844 en Chrome sin ventana: sin errores de consola ni
   desbordes. La extensión de Chrome no estaba conectada, así que nadie lo revisó en un navegador real.
 
+## Etapa 5: revisión
+- Todo lo de la fase 1 cumple, salvo lo anotado abajo. 117 tests; 69 casos: 66 aciertos, 0 FN, 0 FP, 3 "no lo sé".
+- Corregidos: (1) un paquete de distro sin ningún aviso (`firefox` en Debian, `firefox-esr` en Ubuntu)
+  salía "sin fallas conocidas"; (2) "¿Nos afecta?" descartaba Edge ante un CVE de Chrome sobre el que
+  Microsoft no dijo nada; (3) la matriz del grupo decía "equipos con fallas: 0" sin aclarar "conocidas".
+- Comprobado desde cero en un proyecto Compose aparte: sin datos de fuentes, los 190 equipos quedan
+  en "no lo sé".
+- Incompleto: las fallas de Debian no traen fecha de publicación ("sin dato").
+- Recorrido en Chrome sin ventana (25 pantallas, 1440 y 390 px): sin errores ni desbordes.
+  La extensión de Chrome no estaba conectada: falta que el usuario lo mire en su navegador.
+- Las capturas de las pantallas nuevas parecen estar en `docs/diseno/Argos v2.pdf` (revisar por etapa).
+
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).
   En Chrome se ignoran los CVE que solo NVD le adjudica (incluye fallas de ChromeOS).
@@ -53,7 +66,7 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Se usan las descargas directas de GitHub: su API sin clave permite 60 pedidos por hora.
 
 ## Pendiente y a resolver
-- Recorrer la interfaz en un navegador real.
+- Recorrer la interfaz en un navegador real (usuario).
 - `git push` (el repositorio local está adelantado respecto de `origin`).
 - Un Chrome viejo muestra miles de fallas (5277 en 124.0.6367.201); se listan 20 por programa.
 - Un inventario viejo se muestra con su fecha, pero no cambia el estado.
