@@ -3,6 +3,8 @@
 Sin modelos de lenguaje. Siempre "podría": el tipo de falla dice qué es posible,
 no qué va a pasar. Un CWE que no está acá no se interpreta.
 """
+from app.idioma import N_, tr
+
 _FRASES = {
     "Un atacante podría ejecutar código en la PC o tomar control del programa.":
         "78 94 95 119 120 121 122 123 124 129 134 415 416 434 502 787 788 823 824 825 843",
@@ -28,20 +30,19 @@ for _frase, _codigos in _FRASES.items():
     for _codigo in _codigos.split():
         _POR_CWE.setdefault(f"CWE-{_codigo}", []).append(_frase)
 
-SIN_TIPO = "No hay información sobre el tipo de falla."
+SIN_TIPO = N_("No hay información sobre el tipo de falla.")
 
 
 def frases(cwes) -> list[str]:
     """En orden de gravedad (el de _FRASES). Vacía si no se sabe."""
     encontradas = {f for c in cwes or () for f in _POR_CWE.get(c, ())}
-    return [f for f in _FRASES if f in encontradas]
+    return [tr(f) for f in _FRASES if f in encontradas]
 
 
 def de_kev(en_kev: bool, ransomware: bool | None) -> list[str]:
     if not en_kev:
         return []
-    salida = ["Ya se usó en ataques reales, según CISA KEV."]
+    salida = [tr("Ya se usó en ataques reales, según CISA KEV.")]
     if ransomware:
-        salida.append("CISA informa que se usó en ataques de ransomware: los archivos podrían "
-                      "quedar cifrados y podrían pedir un rescate.")
+        salida.append(tr("CISA informa que se usó en ataques de ransomware: los archivos podrían quedar cifrados y podrían pedir un rescate."))
     return salida

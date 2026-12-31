@@ -15,6 +15,7 @@ from app.busqueda import cargar_datos
 from app.catalogo import PRODUCTOS, reconocer
 from app.evaluacion import NO_SE, Datos, Programa, evaluar, juzgar_cve, peor
 from app.soporte import SIN_SOPORTE, soporte
+from app.idioma import tr
 
 ESTADOS = (evaluacion.ALERTA, evaluacion.DESACTUALIZADO, NO_SE, evaluacion.SIN_FALLAS)
 
@@ -45,10 +46,15 @@ def _evaluar_lote(central: Connection, filas) -> tuple[Datos, dict]:
 
 
 def cobertura(central: Connection) -> list[dict]:
-    return [dict(f) for f in central.execute(text(
+    # De los nombres de fuentes, solo este está en español.
+    return [dict(f) | {"nombre": _fuente(f["nombre"])} for f in central.execute(text(
         "SELECT fuente_id, nombre, ultimo_exito, cobertura_desde, ultimo_error, error_en "
         "FROM fuentes ORDER BY fuente_id"
     )).mappings()]
+
+
+def _fuente(nombre: str) -> str:
+    return tr("Avisos de Mozilla") if nombre == "Avisos de Mozilla" else nombre
 
 
 def actualizar_a(fallas) -> str | None:
@@ -287,9 +293,9 @@ def _correcciones(central: Connection, cve: str) -> list[dict]:
         nombre = PRODUCTOS.get(r.producto, r.producto)
         if r.ecosistema:
             distro, version = r.ecosistema.split(":")
-            nombre += f" en {distro.capitalize()} {version} (paquete {r.paquete})"
+            nombre += tr(" en {distro} {version} (paquete {paquete})", distro=distro.capitalize(), version=version, paquete=r.paquete)
         elif r.paquete in ("esr", "classic"):
-            nombre += " ESR" if r.paquete == "esr" else " (rama clásica)"
+            nombre += " ESR" if r.paquete == "esr" else tr(" (rama clásica)")
         corrige, despues, estado = casos.setdefault(nombre, (set(), set(), set()))
         if r.tipo in ("corregida", "rango") and r.hasta:
             (despues if r.hasta_incluye else corrige).add(r.hasta)
@@ -298,30 +304,30 @@ def _correcciones(central: Connection, cve: str) -> list[dict]:
     salida = []
     for nombre, (corrige, despues, estado) in casos.items():
         if corrige:
-            texto = "Actualizar a " + " o ".join(sorted(corrige, key=_orden)) + " o posterior"
+            texto = tr("Actualizar a {v} o posterior", v=tr(" o ").join(sorted(corrige, key=_orden)))
         elif despues:
-            texto = "Actualizar a una versión posterior a " + max(despues, key=_orden)
+            texto = tr("Actualizar a una versión posterior a {v}", v=max(despues, key=_orden))
         elif estado == {"no_afecta"}:
-            texto = "No está afectado"
+            texto = tr("No está afectado")
         elif "sin_corregir" in estado:
-            texto = "Sin corrección publicada"
+            texto = tr("Sin corrección publicada")
         else:
-            texto = "La fuente no dice qué versión la corrige"
+            texto = tr("La fuente no dice qué versión la corrige")
         salida.append({"programa": nombre, "texto": texto})
     for r in central.execute(text(
         "SELECT ecosistema, paquete, corregida FROM avisos_paquetes WHERE cve_id = :c "
         "ORDER BY ecosistema, paquete LIMIT 60"), {"c": cve}):
         distro, version = r.ecosistema.split(":")
         salida.append({
-            "programa": f"Paquete {r.paquete} en {sistema.NOMBRES[distro]} {version}",
-            "texto": "No está afectado" if r.corregida == "0" else
-            f"Actualizar a {r.corregida} o posterior" if r.corregida else "Sin corrección publicada"})
+            "programa": tr("Paquete {paquete} en {distro} {version}", paquete=r.paquete, distro=sistema.NOMBRES[distro], version=version),
+            "texto": tr("No está afectado") if r.corregida == "0" else
+            tr("Actualizar a {v} o posterior", v=r.corregida) if r.corregida else tr("Sin corrección publicada")})
     for r in central.execute(text(
         "SELECT producto, compilacion, max(revision) AS revision FROM parches_windows "
         "WHERE cve_id = :c GROUP BY producto, compilacion ORDER BY producto, compilacion"), {"c": cve}):
         salida.append({
-            "programa": f"{sistema.NOMBRES[r.producto]}, compilación {r.compilacion}",
-            "texto": f"Actualizar a 10.0.{r.compilacion}.{r.revision} o posterior"})
+            "programa": tr("{sistema}, compilación {c}", sistema=sistema.NOMBRES[r.producto], c=r.compilacion),
+            "texto": tr("Actualizar a {v} o posterior", v=f"10.0.{r.compilacion}.{r.revision}")})
     return salida
 
 
@@ -340,9 +346,9 @@ def ficha_falla(central: Connection, cve: str) -> dict:
         {"c": cve, "k": d["en_kev"], "d": d["descripcion"] is not None}).mappings()]
     return d | {
         "atacante": consecuencias.de_kev(d["en_kev"], d["ransomware"])
-        + (consecuencias.frases(d["cwes"]) or [consecuencias.SIN_TIPO]),
+        + (consecuencias.frases(d["cwes"]) or [tr(consecuencias.SIN_TIPO)]),
         "correcciones": _correcciones(central, cve),
-        "de_donde": fuentes,
+        "de_donde": [f | {"nombre": _fuente(f["nombre"])} for f in fuentes],
     }
 
 
@@ -363,10 +369,10 @@ def impacto_cve(central: Connection, usuarios: Connection, cve: str) -> dict:
     respuesta = {"afecta": NO_SE, "productos": sorted(productos_cve),
                  "afectados": [], "sin_confirmar": [], "motivos": []}
     if not productos_cve and not del_sistema:
-        respuesta["motivos"].append("Argos no tiene reglas para saber qué versiones afecta")
+        respuesta["motivos"].append(tr("Argos no tiene reglas para saber qué versiones afecta"))
         return respuesta
     if not equipos:
-        respuesta["motivos"].append("No hay equipos cargados")
+        respuesta["motivos"].append(tr("No hay equipos cargados"))
         return respuesta
 
     datos, resultados = _evaluar_lote(central, filas)
@@ -406,5 +412,6 @@ def impacto_cve(central: Connection, usuarios: Connection, cve: str) -> dict:
         respuesta["afecta"] = "no"
     if respuesta["sin_confirmar"]:
         respuesta["motivos"].append(
-            f"{len(respuesta['sin_confirmar'])} equipos sin poder confirmar")
+            tr("1 equipo sin poder confirmar") if len(respuesta["sin_confirmar"]) == 1
+            else tr("{n} equipos sin poder confirmar", n=len(respuesta["sin_confirmar"])))
     return respuesta

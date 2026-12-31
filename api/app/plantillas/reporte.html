@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="{{ idioma() }}">
 <head>
 <meta charset="utf-8">
 <title>Argos: {{ d.titulo }}</title>
@@ -10,7 +10,7 @@
 @font-face { font-family: Codigo; font-weight: 400; src: url("{{ letras }}/jetbrains-mono-latin-400-normal.woff2"); }
 @page { size: A4; margin: 18mm 16mm 20mm;
   @bottom-left { content: "Argos · {{ d.creado|fecha }}"; font: 8pt Texto, sans-serif; color: #4B5563; }
-  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt Texto, sans-serif; color: #4B5563; } }
+  @bottom-right { content: "{{ tr("Página") }} " counter(page) " / " counter(pages); font: 8pt Texto, sans-serif; color: #4B5563; } }
 body { font: 9.5pt/1.45 Texto, sans-serif; color: #111318; margin: 0; }
 h1, h2, h3, .marca { font-family: Titulos, sans-serif; line-height: 1.2; }
 h1 { font-size: 20pt; margin: 14pt 0 10pt; }
@@ -41,70 +41,67 @@ li { margin: 2pt 0; }
 <div class="encabezado">
   <span class="marca">argos</span>
   <span class="gris"> · {{ d.titulo }}</span>
-  <p><strong>{{ d.empresa }}</strong> · {{ d.grupo if d.grupo else "Toda la empresa" }} · {{ d.creado|fecha(true) }}</p>
+  <p><strong>{{ d.empresa }}</strong> · {{ d.grupo if d.grupo else tr("Toda la empresa") }} · {{ d.creado|fecha(true) }}</p>
 </div>
 
 <h1>{{ d.titular }}</h1>
 <table>
-  <thead><tr>{% for e in ESTADOS %}<th class="{{ e }}">{{ ESTADOS[e] }}</th>{% endfor %}<th>Total</th></tr></thead>
+  <thead><tr>{% for e in ESTADOS %}<th class="{{ e }}">{{ tr(ESTADOS[e]) }}</th>{% endfor %}<th>{{ tr("Total") }}</th></tr></thead>
   <tbody><tr>{% for e in ESTADOS %}<td>{{ d.por_estado[e] }}</td>{% endfor %}<td>{{ d.equipos_total }}</td></tr></tbody>
 </table>
 {% if d.fuentes|rejectattr("al_dia")|list or not d.fuentes %}
-<p class="aviso">Hay fuentes sin actualizar o sin datos. Este reporte puede estar incompleto.</p>
+<p class="aviso">{{ tr("Hay fuentes sin actualizar o sin datos. Este reporte puede estar incompleto.") }}</p>
 {% endif %}
 {% if d.sin_soporte %}
-<p class="aviso">Equipos con un sistema operativo sin soporte: {{ d.sin_soporte }}.</p>
+<p class="aviso">{{ tr("Equipos con un sistema operativo sin soporte: {n}.", n=d.sin_soporte) }}</p>
 {% endif %}
 
 {% if d.tipo == "direccion" %}
-<h2>Qué hacer primero</h2>
+<h2>{{ tr("Qué hacer primero") }}</h2>
 {% if d.acciones %}
 <ol>
   {% for a in d.acciones %}
-  <li><strong>Actualizar {{ a.nombre }}</strong> en {{ a.equipos|length }} {{ "equipo" if a.equipos|length == 1 else "equipos" }}
-    <span class="estado {{ a.estado }}">({{ ESTADOS[a.estado] }})</span>{% if a.equipos|length <= 8 %}: {{ a.equipos|join(", ") }}{% endif %}.</li>
+  <li><strong>{{ tr("Actualizar {nombre}", nombre=a.nombre) }}</strong>: {{ tr("1 equipo") if a.equipos|length == 1 else tr("{n} equipos", n=a.equipos|length) }}
+    <span class="estado {{ a.estado }}">({{ tr(ESTADOS[a.estado]) }})</span>{% if a.equipos|length <= 8 %}: {{ a.equipos|join(", ") }}{% endif %}.</li>
   {% endfor %}
 </ol>
 {% else %}
-<p>No hay programas con fallas conocidas para actualizar. Eso no incluye lo que figura como "no lo sé".</p>
+<p>{{ tr("No hay programas con fallas conocidas para actualizar. Eso no incluye lo que figura como 'no lo sé'.") }}</p>
 {% endif %}
 {% endif %}
 
 {% if d.tipo != "equipos" %}
-<h2>Qué podría pasar si no se actualiza</h2>
+<h2>{{ tr("Qué podría pasar si no se actualiza") }}</h2>
 {% set c = d.consecuencias %}
 {% if c.cves %}
-<p>{% if c.de_kev %}Hay {{ c.cves }} {{ "falla que ya se usó" if c.cves == 1 else "fallas que ya se usaron" }} en ataques reales, según CISA KEV.
-{% else %}Ninguna de las fallas encontradas figura como usada en ataques en CISA KEV.{% endif %} Según el tipo de falla:</p>
+<p>{% if c.de_kev %}{{ tr("Hay 1 falla que ya se usó en ataques reales, según CISA KEV.") if c.cves == 1 else tr("Hay {n} fallas que ya se usaron en ataques reales, según CISA KEV.", n=c.cves) }}
+{% else %}{{ tr("Ninguna de las fallas encontradas figura como usada en ataques en CISA KEV.") }}{% endif %} {{ tr("Según el tipo de falla:") }}</p>
 <ul>
-  {% for f in c.frases %}<li>{{ f }}</li>{% else %}<li>{{ SIN_TIPO }}</li>{% endfor %}
+  {% for f in c.frases %}<li>{{ f }}</li>{% else %}<li>{{ tr(SIN_TIPO) }}</li>{% endfor %}
   {% if c.ransomware_cves %}
-  <li>CISA informa que {{ c.ransomware_cves }} de esas fallas {{ "se usó" if c.ransomware_cves == 1 else "se usaron" }} en ataques de ransomware
-    ({{ c.ransomware_equipos }} {{ "equipo afectado" if c.ransomware_equipos == 1 else "equipos afectados" }}):
-    los archivos podrían quedar cifrados y podrían pedir un rescate.</li>
+  <li>{{ tr("CISA informa que 1 de esas fallas se usó en ataques de ransomware (equipos afectados: {equipos}): los archivos podrían quedar cifrados y podrían pedir un rescate.", equipos=c.ransomware_equipos) if c.ransomware_cves == 1 else tr("CISA informa que {n} de esas fallas se usaron en ataques de ransomware (equipos afectados: {equipos}): los archivos podrían quedar cifrados y podrían pedir un rescate.", n=c.ransomware_cves, equipos=c.ransomware_equipos) }}</li>
   {% endif %}
 </ul>
-{% if c.frases and c.sin_tipo %}<p class="gris">De {{ c.sin_tipo }} de {{ c.cves }} fallas no hay información sobre el tipo.</p>{% endif %}
+{% if c.frases and c.sin_tipo %}<p class="gris">{{ tr("De {sin} de {n} fallas no hay información sobre el tipo.", sin=c.sin_tipo, n=c.cves) }}</p>{% endif %}
 {% else %}
-<p>No se encontraron fallas conocidas en lo que se pudo evaluar. Sobre lo que figura como "no lo sé" no se puede decir nada.</p>
+<p>{{ tr("No se encontraron fallas conocidas en lo que se pudo evaluar. Sobre lo que figura como 'no lo sé' no se puede decir nada.") }}</p>
 {% endif %}
 {% endif %}
 
 {% if d.tipo == "peligros" %}
-<h2>Fallas, de la más urgente a la menos</h2>
-<p class="gris">Primero las usadas en ataques (CISA KEV); después por probabilidad de ataque (EPSS) y por gravedad (CVSS, de 0 a 10).
-  Se listan {{ d.peligros|length }} de {{ d.peligros_total }}: las {{ d.peligros_kev }} usadas en ataques y las siguientes más probables.</p>
+<h2>{{ tr("Fallas, de la más urgente a la menos") }}</h2>
+<p class="gris">{{ tr("Primero las usadas en ataques (CISA KEV); después por probabilidad de ataque (EPSS) y por gravedad (CVSS, de 0 a 10). Se listan {listadas} de {total}: las {kev} usadas en ataques y las siguientes más probables.", listadas=d.peligros|length, total=d.peligros_total, kev=d.peligros_kev) }}</p>
 {% if d.peligros %}
 <table class="fija">
-  <thead><tr><th style="width: 16%">Falla</th><th style="width: 15%">Programa</th><th style="width: 11%">En ataques</th><th style="width: 8%">EPSS</th><th style="width: 9%">Gravedad</th><th style="width: 8%">Equipos</th><th style="width: 33%">Qué podría pasar</th></tr></thead>
+  <thead><tr><th style="width: 16%">{{ tr("Falla") }}</th><th style="width: 15%">{{ tr("Programa") }}</th><th style="width: 11%">{{ tr("En ataques") }}</th><th style="width: 8%">EPSS</th><th style="width: 9%">{{ tr("Gravedad") }}</th><th style="width: 8%">{{ tr("Equipos") }}</th><th style="width: 33%">{{ tr("Qué podría pasar") }}</th></tr></thead>
   <tbody>
   {% for p in d.peligros %}
   <tr>
     <td class="codigo n">{{ p.cve }}</td>
     <td>{{ p.productos|join(", ") }}</td>
-    <td>{% if p.en_kev %}<span class="estado alerta">Sí</span>{% if p.ransomware %}<br>Ransomware{% endif %}{% else %}No figura{% endif %}</td>
-    <td class="n">{{ "%.1f %%"|format(p.epss * 100) if p.epss is not none else "sin dato" }}</td>
-    <td>{{ p.gravedad if p.gravedad is not none else "sin dato" }}</td>
+    <td>{% if p.en_kev %}<span class="estado alerta">{{ tr("Sí") }}</span>{% if p.ransomware %}<br><span style="font-size: 7.5pt">Ransomware</span>{% endif %}{% else %}{{ tr("No figura") }}{% endif %}</td>
+    <td class="n">{{ "%.1f %%"|format(p.epss * 100) if p.epss is not none else tr("sin dato") }}</td>
+    <td>{{ p.gravedad if p.gravedad is not none else tr("sin dato") }}</td>
     <td>{{ p.equipos }}</td>
     <td>{{ p.podria|join(" ") }}</td>
   </tr>
@@ -115,69 +112,69 @@ li { margin: 2pt 0; }
 {% endif %}
 
 {% if d.tipo == "equipos" %}
-<h2>Equipo por equipo</h2>
+<h2>{{ tr("Equipo por equipo") }}</h2>
 {% for q in d.equipos if q.estado != "no_lo_se" %}
-<h3>{{ q.nombre }} <span class="gris">· {{ q.grupo }} ·</span> <span class="estado {{ q.estado }}">{{ ESTADOS[q.estado] }}</span></h3>
-<p class="gris">{{ (q.sistema.nombre or "sistema sin dato")|capitalize }} {{ q.sistema.version or "" }} · {{ q.sistema.explicacion }} · Inventario: {{ q.inventario|fecha }}</p>
-<p><strong>Parches del sistema:</strong> <span class="estado {{ q.sistema.estado }}">{{ ESTADOS[q.sistema.estado] }}</span>
-  {% if q.sistema.fallas_total %} · {{ q.sistema.fallas_total }} fallas ({{ q.sistema.con_correccion }} con actualización disponible{% if q.sistema.con_pro %}, {{ q.sistema.con_pro }} solo con Ubuntu Pro{% endif %}, {{ q.sistema.kev_total }} usadas en ataques){% endif %}
-  {% if q.sistema.reiniciar %} · <strong>Falta reiniciar: hay un kernel corregido instalado.</strong>{% endif %}
+<h3>{{ q.nombre }} <span class="gris">· {{ q.grupo }} ·</span> <span class="estado {{ q.estado }}">{{ tr(ESTADOS[q.estado]) }}</span></h3>
+<p class="gris">{{ (q.sistema.nombre or tr("sistema sin dato"))|capitalize }} {{ q.sistema.version or "" }} · {{ q.sistema.explicacion }} · {{ tr("Inventario") }}: {{ q.inventario|fecha }}</p>
+<p><strong>{{ tr("Parches del sistema") }}:</strong> <span class="estado {{ q.sistema.estado }}">{{ tr(ESTADOS[q.sistema.estado]) }}</span>
+  {% if q.sistema.fallas_total %} · {{ tr("{n} fallas ({con} con actualización disponible, {kev} usadas en ataques)", n=q.sistema.fallas_total, con=q.sistema.con_correccion, kev=q.sistema.kev_total) }}{% if q.sistema.con_pro %} · {{ tr("{n} solo con Ubuntu Pro", n=q.sistema.con_pro) }}{% endif %}{% endif %}
+  {% if q.sistema.reiniciar %} · <strong>{{ tr("Falta reiniciar: hay un kernel corregido instalado.") }}</strong>{% endif %}
   {% if q.sistema.motivos %}<br><span class="gris">{{ q.sistema.motivos|join(". ") }}.</span>{% endif %}</p>
 {% if q.programas %}
 <table class="fija">
-  <thead><tr><th style="width: 23%">Programa</th><th style="width: 21%">Instalada</th><th style="width: 20%">Actualizar a</th><th style="width: 8%">Fallas</th><th style="width: 9%">En KEV</th><th style="width: 19%">Estado</th></tr></thead>
+  <thead><tr><th style="width: 23%">{{ tr("Programa") }}</th><th style="width: 21%">{{ tr("Instalada") }}</th><th style="width: 20%">{{ tr("Actualizar a") }}</th><th style="width: 8%">{{ tr("Fallas") }}</th><th style="width: 9%">{{ tr("En KEV") }}</th><th style="width: 19%">{{ tr("Estado") }}</th></tr></thead>
   <tbody>
   {% for p in q.programas %}
   <tr>
     <td>{{ p.nombre }}{% if p.estado == "no_lo_se" and p.motivos %}<br><span class="gris">{{ p.motivos[0] }}</span>{% endif %}</td>
-    <td class="codigo">{{ p.version or "sin dato" }}</td>
+    <td class="codigo">{{ p.version or tr("sin dato") }}</td>
     <td class="codigo">{{ p.actualizar_a or "—" }}</td>
     <td class="n">{{ p.fallas or "—" }}</td>
     <td class="n">{{ p.kev or "—" }}</td>
-    <td class="estado {{ p.estado }}">{{ ESTADOS[p.estado] }}</td>
+    <td class="estado {{ p.estado }}">{{ tr(ESTADOS[p.estado]) }}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
 {% endif %}
 {% else %}
-<p>Ningún equipo se pudo evaluar.</p>
+<p>{{ tr("Ningún equipo se pudo evaluar.") }}</p>
 {% endfor %}
 {% endif %}
 
-<h2>Lo que no sabemos</h2>
+<h2>{{ tr("Lo que no sabemos") }}</h2>
 {% if d.sin_saber %}
-<p>De estos equipos no se sabe si están en riesgo ({{ d.sin_saber|length }}):</p>
+<p>{{ tr("De estos equipos no se sabe si están en riesgo ({n}):", n=d.sin_saber|length) }}</p>
 <table>
-  <thead><tr><th>Equipo</th><th>Grupo</th><th style="width: 65%">Por qué</th></tr></thead>
+  <thead><tr><th>{{ tr("Equipo") }}</th><th>{{ tr("Grupo") }}</th><th style="width: 65%">{{ tr("Por qué") }}</th></tr></thead>
   <tbody>
   {% for q in d.sin_saber %}
   <tr>
     <td>{{ q.nombre }}</td>
     <td>{{ q.grupo }}</td>
-    <td>{% if q.sistema.estado == "no_lo_se" %}{{ q.sistema.titulo }}: {{ q.sistema.motivos[0] if q.sistema.motivos else "faltan datos" }}.<br>{% endif %}
+    <td>{% if q.sistema.estado == "no_lo_se" %}{{ q.sistema.titulo }}: {{ q.sistema.motivos[0] if q.sistema.motivos else tr("faltan datos") }}.<br>{% endif %}
       {% for a in q.avisos %}{{ a }}.<br>{% endfor %}
-      {% for p in q.programas if p.estado == "no_lo_se" %}{{ p.nombre }} {{ p.version or "(sin versión)" }}: {{ p.motivos[0] if p.motivos else "faltan datos" }}.{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      {% for p in q.programas if p.estado == "no_lo_se" %}{{ p.nombre }} {{ p.version or tr("(sin versión)") }}: {{ p.motivos[0] if p.motivos else tr("faltan datos") }}.{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
   </tr>
   {% endfor %}
   </tbody>
 </table>
 {% else %}
-<p>Ningún equipo quedó entero como "no lo sé".</p>
+<p>{{ tr("Ningún equipo quedó entero como 'no lo sé'.") }}</p>
 {% endif %}
 {% if d.con_dudas %}
-<p>Además, {{ d.con_dudas }} {{ "equipo con fallas o sin fallas conocidas tiene" if d.con_dudas == 1 else "equipos de los otros estados tienen" }} algún programa sin evaluar.</p>
+<p>{{ tr("Además, equipos de los otros estados con algún programa sin evaluar: {n}.", n=d.con_dudas) }}</p>
 {% endif %}
 
-<h2>Fecha y cobertura de los datos</h2>
+<h2>{{ tr("Fecha y cobertura de los datos") }}</h2>
 <table>
-  <thead><tr><th>Fuente</th><th>Última actualización</th><th>Cubre fallas desde</th><th>Estado</th></tr></thead>
+  <thead><tr><th>{{ tr("Fuente") }}</th><th>{{ tr("Última actualización") }}</th><th>{{ tr("Cubre fallas desde") }}</th><th>{{ tr("Estado") }}</th></tr></thead>
   <tbody>
   {% for f in d.fuentes %}
-  <tr><td>{{ f.nombre }}</td><td>{{ f.ultimo_exito|fecha(true) if f.ultimo_exito else "nunca" }}</td>
-    <td>{{ f.cobertura_desde|fecha if f.cobertura_desde else "—" }}</td><td>{{ "Al día" if f.al_dia else "Atrasada" }}</td></tr>
+  <tr><td>{{ f.nombre }}</td><td>{{ f.ultimo_exito|fecha(true) if f.ultimo_exito else tr("nunca") }}</td>
+    <td>{{ f.cobertura_desde|fecha if f.cobertura_desde else "—" }}</td><td>{{ tr("Al día") if f.al_dia else tr("Atrasada") }}</td></tr>
   {% else %}
-  <tr><td colspan="4">No hay datos de ninguna fuente.</td></tr>
+  <tr><td colspan="4">{{ tr("No hay datos de ninguna fuente.") }}</td></tr>
   {% endfor %}
   </tbody>
 </table>

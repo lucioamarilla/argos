@@ -1,5 +1,6 @@
 """Tope al cuerpo de los pedidos, antes de que nadie lo lea entero en memoria."""
 from starlette.responses import JSONResponse
+from app.idioma import tr
 
 # Solo la carga de equipos recibe algo grande (y controla además su propio límite).
 TOPE, TOPE_CARGA = 64 * 1024, 6 * 1024 * 1024
@@ -15,7 +16,7 @@ class TopeDeCuerpo:
         tope = TOPE_CARGA if scope["path"] == "/carga" else TOPE
         declarado = dict(scope["headers"]).get(b"content-length")
         if declarado and (not declarado.isdigit() or int(declarado) > tope):
-            return await JSONResponse({"detail": "El pedido es demasiado grande"}, 413)(
+            return await JSONResponse({"detail": tr("El pedido es demasiado grande")}, 413)(
                 scope, receive, send)
         leido = 0
 

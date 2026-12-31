@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from app import versiones
 from app.catalogo import Reconocido, reconocer
 from app.soporte import OFFICE, SIN_SOPORTE, soporte
+from app.idioma import tr
 
 ALERTA = "alerta"
 DESACTUALIZADO = "desactualizado"
@@ -115,21 +116,21 @@ def ecosistema_de(programa: Programa, que: Reconocido) -> tuple[str | None, str 
     if sistema == "windows":
         return None, None
     if sistema not in ("ubuntu", "debian"):
-        return None, "No se sabe en qué sistema está instalado"
+        return None, tr("No se sabe en qué sistema está instalado")
     if que.producto == "reader":
-        return None, "Adobe Acrobat Reader solo se evalúa en Windows"
+        return None, tr("Adobe Acrobat Reader solo se evalúa en Windows")
     if origen in ("fabricante", "snap", "flatpak"):
         return None, None
     if origen != "distro":
-        return None, "No se sabe cómo se instaló (distribución o fabricante)"
+        return None, tr("No se sabe cómo se instaló (distribución o fabricante)")
     version = (programa.version_sistema or "").strip()
     version = version.split(".")[0] if sistema == "debian" else version[:5]
     if (sistema, version) not in _DISTROS:
-        return None, f"No hay datos de avisos para {sistema} {programa.version_sistema or '(sin versión)'}"
+        return None, tr("No hay datos de avisos para {sistema} {version}", sistema=sistema, version=programa.version_sistema or tr("(sin versión)"))
     if que.paquete is None:
-        return None, "No se reconoce el paquete de la distribución"
+        return None, tr("No se reconoce el paquete de la distribución")
     if sistema == "ubuntu" and que.paquete == "firefox" and "snap" in (programa.version or ""):
-        return None, "Es el paquete puente a snap: falta la versión del snap"
+        return None, tr("Es el paquete puente a snap: falta la versión del snap")
     return f"{sistema}:{version}", None
 
 
@@ -231,10 +232,10 @@ def _sin_avisos(ecosistema: str, reglas: list[Regla], hoy: date) -> str | None:
     """Por qué la falta de avisos de una distribución no prueba nada, si es el caso."""
     sistema, version = ecosistema.split(":")
     if soporte(sistema, version, hoy)[0] == SIN_SOPORTE:
-        return f"{sistema} {version} ya no tiene soporte: sus avisos pueden estar incompletos"
+        return tr("{sistema} {version} ya no tiene soporte: sus avisos pueden estar incompletos", sistema=sistema, version=version)
     ultimo = max((r.publicada for r in reglas if r.publicada), default=None)
     if ultimo and hoy - date.fromisoformat(ultimo) > timedelta(days=365):
-        return f"{sistema} {version} no publica avisos de este paquete desde {ultimo}"
+        return tr("{sistema} {version} no publica avisos de este paquete desde {ultimo}", sistema=sistema, version=version, ultimo=ultimo)
     return None
 
 
@@ -242,9 +243,9 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
     ahora = ahora or datetime.now(timezone.utc)
     que = reconocer(programa.nombre)
     if que is None:
-        motivo = "Programa no reconocido"
+        motivo = tr("Programa no reconocido")
         if (m := _OFFICE.match(programa.nombre or "")) and OFFICE[m[1]] < ahora.date():
-            motivo = f"Office {m[1]} terminó su soporte el {OFFICE[m[1]]:%d/%m/%Y}"
+            motivo = tr("Office {n} terminó su soporte el {fecha}", n=m[1], fecha=f"{OFFICE[m[1]]:%d/%m/%Y}")
         return Resultado(NO_SE, motivos=[motivo], version=programa.version)
     res = Resultado(NO_SE, producto=que.producto, version=programa.version)
 
@@ -253,7 +254,7 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
         res.motivos.append(motivo)
         return res
     if not (programa.version or "").strip():
-        res.motivos.append("Falta la versión instalada")
+        res.motivos.append(tr("Falta la versión instalada"))
         return res
 
     reglas = datos.por_producto.get((que.producto, ecosistema), [])
@@ -263,7 +264,7 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
         reglas = [r for r in reglas if r.paquete == que.paquete]
         version = programa.version.strip()
         if versiones.partes_dpkg(version) is None:
-            res.motivos.append(f"No se puede leer la versión '{version[:40]}'")
+            res.motivos.append(tr("No se puede leer la versión '{v}'", v=version[:40]))
             return res
         v = None
     else:
@@ -276,7 +277,7 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
             texto, esr = texto[:-3], True
         v = versiones.numerica(texto, _SEGMENTOS.get(que.producto, 1))
         if v is None:
-            res.motivos.append(f"No se puede leer la versión '{programa.version[:40]}'")
+            res.motivos.append(tr("No se puede leer la versión '{v}'", v=programa.version[:40]))
             return res
 
     res.fuentes = {f: datos.fuentes.get(f) for f in necesarias}
@@ -318,19 +319,19 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
     res.fallas.sort(key=lambda f: (not f.en_kev, -(f.epss or 0), f.cve))
     res.inciertas.sort()
     if viejas:
-        res.motivos.append("Fuente sin actualizar: " + ", ".join(viejas))
+        res.motivos.append(tr("Fuente sin actualizar: {fuente}", fuente=", ".join(viejas)))
     if res.inciertas:
-        res.motivos.append(f"{len(res.inciertas)} CVE con datos insuficientes para esta versión")
+        res.motivos.append(tr("{n} CVE con datos insuficientes para esta versión", n=len(res.inciertas)))
 
     if res.fallas:
         res.estado = ALERTA if any(f.en_kev for f in res.fallas) else DESACTUALIZADO
         t = datos.fuentes.get("kev")
         if res.estado == DESACTUALIZADO and (t is None or ahora - t > VIGENCIA_FUENTE):
-            res.motivos.append("No se sabe si alguna está en CISA KEV")
+            res.motivos.append(tr("No se sabe si alguna está en CISA KEV"))
     elif not viejas and not res.inciertas and not abandonada:
         # Ni un solo aviso para este programa o paquete: no hubo contra qué comparar.
         if not por_cve:
-            res.motivos.append("No hay datos cargados para este programa")
+            res.motivos.append(tr("No hay datos cargados para este programa"))
         else:
             res.estado = SIN_FALLAS
     return res

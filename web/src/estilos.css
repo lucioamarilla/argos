@@ -134,3 +134,6 @@ button.enlace { background: none; border: 0; padding: 0; color: var(--acento); f
 
 .con-ojo { display: flex; align-items: center; gap: 10px; }
 .con-ojo input { flex: 1; min-width: 0; }
+
+.idioma { font: inherit; font-size: .85rem; padding: .2rem .4rem; background: var(--fondo); color: var(--texto); }
+.idioma-entrada { display: flex; justify-content: flex-end; }

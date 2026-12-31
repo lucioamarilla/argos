@@ -33,6 +33,17 @@ Se frena al final de cada etapa.
 - Envío real conectado con Gmail (argossupportit@gmail.com), que además es el contacto de soporte.
   La clave está solo en `.env`; se cambia con `sh conectar-gmail.sh`.
 
+## Etapa 14: español, inglés y portugués (terminada, falta que la apruebes)
+- Selector en la entrada y en la cabecera; se guarda por cuenta (migración 0011) y en una cookie, que es
+  la que lee la API para mensajes, correos y PDF. Sin librerías nuevas.
+- El texto en español es la clave: `api/app/textos.py` y `web/src/textos.ts`. Un texto nuevo va con
+  `tr()` o `t()`; si falta la traducción, fallan los tests (API) o no compila (web).
+- Quedan en español: los scripts de inventario (y sus avisos), los nombres de columnas del CSV y el
+  comando `app.cuentas`. Las descripciones de las fallas siguen en inglés. Los PDF guardados no cambian.
+- Las traducciones las hice yo: no las revisó un hablante nativo.
+- 457 tests; recorrido de las pantallas de administrador en los tres idiomas en una instalación aparte,
+  sin errores de consola. No se recorrió la vista de solo lectura.
+
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
 el archivo es el cuerpo, `Content-Type: text/csv` o `application/json`).

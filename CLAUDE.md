@@ -14,6 +14,7 @@ Estado y cómo seguir: `PROGRESO.md`. Hablar en español rioplatense.
 - Puertos solo en `127.0.0.1`. Claves en `.env`, fuera de Git.
 - Archivos subidos y datos de fuentes son no confiables: validar tamaño, tipo y contenido.
 - Decir "grupo", no "cluster".
+- Texto visible nuevo: con `tr()` (API) o `t()` (web) y su traducción en `textos.py` / `textos.ts`.
 
 ## Base de datos
 - PostgreSQL estándar. La API solo lee `argos_vulnerabilidades`; solo escribe la sincronización.

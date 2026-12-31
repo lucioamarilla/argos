@@ -16,6 +16,7 @@ from sqlalchemy import Connection, text
 from app import versiones
 from app.catalogo import reconocer
 from app.soporte import NO_SE, soporte
+from app.idioma import tr
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 20_000
@@ -58,20 +59,20 @@ class Lectura:
 
 def _error_campo(nombre: str, valor) -> str | None:
     if not isinstance(valor, str):
-        return f"'{nombre}' tiene que ser texto"
+        return tr("'{nombre}' tiene que ser texto", nombre=nombre)
     if len(valor) > _LARGOS[nombre]:
-        return f"'{nombre}' supera los {_LARGOS[nombre]} caracteres"
+        return tr("'{nombre}' supera los {n} caracteres", nombre=nombre, n=_LARGOS[nombre])
     if valor and not valor.isprintable():
-        return f"'{nombre}' tiene caracteres de control"
+        return tr("'{nombre}' tiene caracteres de control", nombre=nombre)
     if not valor and nombre in _OBLIGATORIOS:
-        return f"Falta '{nombre}'"
+        return tr("Falta '{nombre}'", nombre=nombre)
     if valor and nombre == "fecha_inventario":
         try:
             fecha = date.fromisoformat(valor)
         except ValueError:
-            return "La fecha no tiene el formato AAAA-MM-DD"
+            return tr("La fecha no tiene el formato AAAA-MM-DD")
         if fecha > date.today() + timedelta(days=1):
-            return "La fecha del inventario está en el futuro"
+            return tr("La fecha del inventario está en el futuro")
     return None
 
 
@@ -95,13 +96,13 @@ def _agrupar(filas: list[tuple[int, dict]]) -> Lectura:
         fila = _limpiar(fila)
         motivos = [m for n in _EQUIPO + _PROGRAMA if (m := _error_campo(n, fila[n]))]
         if not motivos and not fila["programa"] and (fila["version"] or fila["origen"]):
-            motivos.append("Hay versión u origen pero falta el nombre del programa")
+            motivos.append(tr("Hay versión u origen pero falta el nombre del programa"))
         ident, nombre = fila["identificador"], fila["equipo"]
         if not motivos:
             datos = {n: fila[n] for n in _EQUIPO}
             equipo = equipos.setdefault(ident, Equipo(datos))
             if equipo.datos != datos:
-                motivos.append("El mismo identificador aparece con datos de equipo distintos")
+                motivos.append(tr("El mismo identificador aparece con datos de equipo distintos"))
             elif fila["programa"]:
                 equipo.programas[tuple(fila[n] for n in _PROGRAMA)] = None
         if not motivos:
@@ -113,7 +114,7 @@ def _agrupar(filas: list[tuple[int, dict]]) -> Lectura:
             sin_id.add(nombre)
         else:
             raise ArchivoInvalido(
-                f"La fila {numero} no dice de qué equipo es: no se cargó nada")
+                tr("La fila {n} no dice de qué equipo es: no se cargó nada", n=numero))
     malos |= {i for i, e in equipos.items() if e.datos["equipo"] in sin_id}
     nombres_cubiertos = {e.datos["equipo"] for i, e in equipos.items() if i in malos}
     return Lectura(
@@ -127,9 +128,9 @@ def _texto(contenido: bytes) -> str:
     try:
         texto = contenido.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise ArchivoInvalido("El archivo no está en UTF-8") from None
+        raise ArchivoInvalido(tr("El archivo no está en UTF-8")) from None
     if "\0" in texto:
-        raise ArchivoInvalido("El archivo no es de texto")
+        raise ArchivoInvalido(tr("El archivo no es de texto"))
     return texto
 
 
@@ -142,8 +143,7 @@ def leer_csv(contenido: bytes) -> Lectura:
         if len(encabezado) != len(presentes) or \
                 not columnas - {"fecha_inventario", "compilacion"} <= presentes <= columnas:
             raise ArchivoInvalido(
-                "La primera fila tiene que ser: " + ";".join(_EQUIPO[:5] + _PROGRAMA) +
-                " y, si se quiere, fecha_inventario y compilacion")
+                tr("La primera fila tiene que ser: {columnas} y, si se quiere, fecha_inventario y compilacion", columnas=";".join(_EQUIPO[:5] + _PROGRAMA)))
         filas = []
         for valores in lector:
             if not valores:
@@ -151,17 +151,16 @@ def leer_csv(contenido: bytes) -> Lectura:
             if len(valores) != len(encabezado):
                 # No se puede saber a qué equipo le falta algo.
                 raise ArchivoInvalido(
-                    f"La línea {lector.line_num} tiene {len(valores)} columnas y van "
-                    f"{len(encabezado)}: no se cargó nada")
+                    tr("La línea {linea} tiene {hay} columnas y van {van}: no se cargó nada", linea=lector.line_num, hay=len(valores), van=len(encabezado)))
             filas.append((lector.line_num,
                           dict.fromkeys(_OPCIONALES, "") | dict(zip(encabezado, valores))))
             if len(filas) > MAX_FILAS:
-                raise ArchivoInvalido(f"El archivo supera las {MAX_FILAS} filas")
+                raise ArchivoInvalido(tr("El archivo supera las {n} filas", n=MAX_FILAS))
     except csv.Error:
-        raise ArchivoInvalido(f"El CSV está mal formado cerca de la línea {lector.line_num}") \
+        raise ArchivoInvalido(tr("El CSV está mal formado cerca de la línea {linea}", linea=lector.line_num)) \
             from None
     if not filas:
-        raise ArchivoInvalido("El archivo no tiene equipos")
+        raise ArchivoInvalido(tr("El archivo no tiene equipos"))
     return _agrupar(filas)
 
 
@@ -169,21 +168,20 @@ def leer_json(contenido: bytes) -> Lectura:
     try:
         datos = json.loads(_texto(contenido))
     except (ValueError, RecursionError):   # incluye números de miles de cifras
-        raise ArchivoInvalido("El JSON está mal formado") from None
+        raise ArchivoInvalido(tr("El JSON está mal formado")) from None
     claves = set(_EQUIPO) | {"programas", "paquetes", "avisos"}
     obligatorias = set(_EQUIPO[:5]) | {"programas"}
     if not isinstance(datos, dict) or not obligatorias <= set(datos) <= claves:
-        raise ArchivoInvalido("El JSON tiene que ser un equipo con: " + ", ".join(
-            _EQUIPO[:5] + ("programas",)))
+        raise ArchivoInvalido(tr("El JSON tiene que ser un equipo con: {campos}", campos=", ".join(_EQUIPO[:5] + ("programas",))))
     programas = datos["programas"]
     if not isinstance(programas, list) or len(programas) > MAX_FILAS:
-        raise ArchivoInvalido(f"'programas' tiene que ser una lista de hasta {MAX_FILAS}")
+        raise ArchivoInvalido(tr("'programas' tiene que ser una lista de hasta {n}", n=MAX_FILAS))
     equipo = {n: datos.get(n) if datos.get(n) is not None else "" for n in _EQUIPO}
     filas = []
     for numero, p in enumerate(programas, 1):
         if not isinstance(p, dict) or not set(p) <= set(_PROGRAMA) or not p.get("programa"):
             raise ArchivoInvalido(
-                f"El programa {numero} tiene que tener 'programa' y, si hay, 'version' y 'origen'")
+                tr("El programa {n} tiene que tener 'programa' y, si hay, 'version' y 'origen'", n=numero))
         filas.append((numero, equipo | {n: p.get(n) if p.get(n) is not None else ""
                                         for n in _PROGRAMA}))
     lectura = _agrupar(filas or [(1, equipo | dict.fromkeys(_PROGRAMA, ""))])
@@ -192,11 +190,10 @@ def leer_json(contenido: bytes) -> Lectura:
             isinstance(p, list) and len(p) == 2 and all(isinstance(x, str) for x in p)
             and _PAQUETE.fullmatch(p[0]) and 0 < len(p[1]) <= 100 and p[1].isprintable()
             for p in paquetes):
-        raise ArchivoInvalido(f"'paquetes' tiene que ser una lista de hasta {MAX_FILAS} pares "
-                              "[paquete, versión]")
+        raise ArchivoInvalido(tr("'paquetes' tiene que ser una lista de hasta {n} pares [paquete, versión]", n=MAX_FILAS))
     if not isinstance(avisos, list) or len(avisos) > 50 or not all(
             isinstance(a, str) and len(a) <= 200 and a.isprintable() for a in avisos):
-        raise ArchivoInvalido("'avisos' tiene que ser una lista corta de textos")
+        raise ArchivoInvalido(tr("'avisos' tiene que ser una lista corta de textos"))
     for e in lectura.equipos:
         e.paquetes = dict.fromkeys(map(tuple, paquetes))
         e.avisos = list(avisos)
@@ -209,7 +206,7 @@ def controlar_topes(usuarios: Connection, lectura: Lectura) -> None:
     otros = usuarios.execute(text(
         "SELECT count(*) FROM equipos WHERE NOT identificador = ANY(:i)"), {"i": ids}).scalar_one()
     if otros + len(ids) > MAX_EQUIPOS:
-        raise ArchivoInvalido(f"Se pasaría de {MAX_EQUIPOS} equipos por empresa: no se cargó nada")
+        raise ArchivoInvalido(tr("Se pasaría de {n} equipos por empresa: no se cargó nada", n=MAX_EQUIPOS))
 
     versiones_de: dict = {}
 
@@ -218,8 +215,7 @@ def controlar_topes(usuarios: Connection, lectura: Lectura) -> None:
         vistas.add(version)
         if len(vistas) > MAX_VERSIONES:
             raise ArchivoInvalido(
-                f"Hay más de {MAX_VERSIONES} versiones distintas de '{nombre[:60]}': "
-                "no se cargó nada")
+                tr("Hay más de {n} versiones distintas de '{nombre}': no se cargó nada", n=MAX_VERSIONES, nombre=nombre[:60]))
 
     nuevos = [(n, v) for e in lectura.equipos for n, v, _ in e.programas]
     paquetes = [par for e in lectura.equipos for par in e.paquetes]
@@ -307,23 +303,23 @@ def _avisos(equipo: Equipo):
     d = equipo.datos
     sistema = d["sistema"].lower()
     if soporte(sistema, d["version_sistema"])[0] == NO_SE:
-        yield f"{d['sistema']} {d['version_sistema']}".strip() or "(vacío)", \
-            "No se reconoce el sistema o su versión"
+        yield f"{d['sistema']} {d['version_sistema']}".strip() or tr("(vacío)"), \
+            tr("No se reconoce el sistema o su versión")
     if not equipo.programas and not equipo.paquetes:
-        yield "(sin programas)", "El equipo no trae programas"
+        yield tr("(sin programas)"), tr("El equipo no trae programas")
     for aviso in equipo.avisos:
-        yield "(aviso del script)", aviso
+        yield tr("(aviso del script)"), aviso
     for programa, version, origen in equipo.programas:
         dicho = f"{programa} {version}".strip()
         if reconocer(programa) is None:
-            yield dicho, "Programa no reconocido"
+            yield dicho, tr("Programa no reconocido")
         elif not version:
-            yield programa, "Falta la versión"
+            yield programa, tr("Falta la versión")
         elif versiones.numerica(version.removesuffix("esr")) is None \
                 and versiones.partes_dpkg(version) is None:
-            yield dicho, "No se puede leer la versión"
+            yield dicho, tr("No se puede leer la versión")
         elif sistema in ("ubuntu", "debian") and not origen:
-            yield dicho, "Falta cómo se instaló (distribución o fabricante)"
+            yield dicho, tr("Falta cómo se instaló (distribución o fabricante)")
 
 
 def revisar(usuarios: Connection, lectura: Lectura, maximo: int = 500) -> dict:

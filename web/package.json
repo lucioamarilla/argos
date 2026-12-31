@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build"
+    "build": "tsc --noEmit && node verificar-textos.ts && vite build"
   },
   "dependencies": {
     "@fontsource/bricolage-grotesque": "^6.0.3",

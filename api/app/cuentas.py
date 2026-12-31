@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from app import empresas, frenos
 from app.frenos import INTENTOS, VENTANA, Frenado   # noqa: F401 (los usan las rutas y las pruebas)
 from app.db import USUARIOS, fijar_empresa, motor
+from app.idioma import tr
 
 ROLES = ("administrador", "lectura")
 LARGO_MINIMO, LARGO_MAXIMO = 12, 128
@@ -33,13 +34,13 @@ class Invalido(ValueError):
 def normalizar(correo: str) -> str:
     correo = (correo or "").strip().lower()
     if not _CORREO.fullmatch(correo) or not correo.isprintable():
-        raise Invalido("El correo no es válido")
+        raise Invalido(tr("El correo no es válido"))
     return correo
 
 
 def validar_clave(clave: str) -> str:
     if not LARGO_MINIMO <= len(clave) <= LARGO_MAXIMO:
-        raise Invalido(f"La clave tiene que tener entre {LARGO_MINIMO} y {LARGO_MAXIMO} caracteres")
+        raise Invalido(tr("La clave tiene que tener entre {a} y {b} caracteres", a=LARGO_MINIMO, b=LARGO_MAXIMO))
     return clave
 
 
@@ -76,9 +77,9 @@ def crear(usuarios: Connection, empresa_id: uuid.UUID, correo: str, nombre: str,
     """`usuarios` tiene que venir con la empresa ya fijada."""
     nombre = (nombre or "").strip()
     if not nombre or len(nombre) > 100 or not nombre.isprintable():
-        raise Invalido("Falta el nombre o no es válido")
+        raise Invalido(tr("Falta el nombre o no es válido"))
     if rol not in ROLES:
-        raise Invalido("El rol tiene que ser administrador o lectura")
+        raise Invalido(tr("El rol tiene que ser administrador o lectura"))
     datos = {"e": empresa_id, "c": normalizar(correo), "n": nombre, "k": cifrar(clave), "r": rol,
              "d": debe_cambiar}
     try:
@@ -87,7 +88,7 @@ def crear(usuarios: Connection, empresa_id: uuid.UUID, correo: str, nombre: str,
                 "INSERT INTO cuentas (empresa_id, correo, nombre, clave, rol, debe_cambiar) "
                 "VALUES (:e, :c, :n, :k, :r, :d) RETURNING cuenta_id"), datos).scalar_one()
     except IntegrityError:
-        raise Invalido("Ya hay una cuenta con ese correo") from None
+        raise Invalido(tr("Ya hay una cuenta con ese correo")) from None
 
 
 def cambiar_clave(usuarios: Connection, cuenta_id, clave: str, debe_cambiar: bool = False) -> int:

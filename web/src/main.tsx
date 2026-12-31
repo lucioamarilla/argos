@@ -1,10 +1,11 @@
-import { StrictMode, useEffect, useState } from 'react'
+import { StrictMode, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/bricolage-grotesque/700.css'
 import '@fontsource/inter/400.css'
 import '@fontsource/inter/600.css'
 import '@fontsource/jetbrains-mono/400.css'
 import './estilos.css'
+import { fijarIdioma, idioma, SelectorIdioma, t, type Idioma } from './idioma'
 import { CambiarClave, CambiarCorreo, CrearCuenta, Entrar, Olvide } from './acceso'
 import { pedir, type Sesion } from './api'
 import { Cargar } from './cargar'
@@ -32,14 +33,34 @@ function App() {
   const [raiz, detalle] = usarRuta()
   const pagina = raiz || 'inicio'
   // undefined: preguntando; null: hay que entrar.
-  const [sesion, fijar] = useState<Sesion | null>()
+  const [sesion, fijarSesion] = useState<Sesion | null>()
+  const [lengua, fijarLengua] = useState(idioma())
+  // Elegido en la entrada: al entrar se guarda en la cuenta. Si no, manda el de la cuenta.
+  const elegido = useRef(false)
+  const guardarIdioma = (i: Idioma) => pedir('/sesion/idioma', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: i }) }).catch(() => undefined)
+
+  const fijar = useCallback((s: Sesion | null) => {
+    if (s) {
+      if (elegido.current) void guardarIdioma(idioma())
+      else { fijarIdioma(s.idioma); fijarLengua(s.idioma) }
+      elegido.current = false
+    }
+    fijarSesion(s)
+  }, [])
+
+  function elegirIdioma(i: Idioma) {
+    fijarIdioma(i)
+    fijarLengua(i)
+    if (sesion) void guardarIdioma(i)
+    else elegido.current = true
+  }
 
   useEffect(() => {
     const afuera = () => fijar(null)
     addEventListener('sin-sesion', afuera)
     pedir<Sesion>('/sesion').then(fijar, afuera)
     return () => removeEventListener('sin-sesion', afuera)
-  }, [])
+  }, [fijar])
 
   async function salir() {
     await pedir('/sesion', { method: 'DELETE' }).catch(() => undefined)
@@ -47,8 +68,9 @@ function App() {
     fijar(null)
   }
 
-  if (sesion === undefined) return <main><p className="suave" role="status">Mirando…</p></main>
-  if (sesion === null) return <main>{pagina === 'registro' ? <CrearCuenta alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : pagina === 'olvide' ? <Olvide alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : <Entrar alEntrar={fijar} />}</main>
+  if (sesion === undefined) return <main><p className="suave" role="status">{t('Mirando…')}</p></main>
+  const selector = <SelectorIdioma alElegir={elegirIdioma} />
+  if (sesion === null) return <main><div className="idioma-entrada">{selector}</div>{pagina === 'registro' ? <CrearCuenta alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : pagina === 'olvide' ? <Olvide alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : <Entrar alEntrar={fijar} />}</main>
 
   const admin = sesion.rol === 'administrador'
   const seccion = pagina === 'pc' ? 'grupos' : pagina
@@ -73,21 +95,22 @@ function App() {
     <>
       <header>
         <a className="marca" href="#/"><Logo /> argos</a>
-        {!sesion.debe_cambiar && <nav aria-label="Secciones">
-          {enlace('inicio', 'Inicio')}
-          {enlace('grupos', 'Grupos')}
-          {enlace('cve', '¿Nos afecta?')}
-          {enlace('historial', 'Historial')}
-          {enlace('reportes', 'Reportes')}
-          {enlace('fuentes', 'Fuentes')}
-          {admin && enlace('usuarios', 'Usuarios')}
+        {!sesion.debe_cambiar && <nav aria-label={t('Secciones')}>
+          {enlace('inicio', t('Inicio'))}
+          {enlace('grupos', t('Grupos'))}
+          {enlace('cve', t('¿Nos afecta?'))}
+          {enlace('historial', t('Historial'))}
+          {enlace('reportes', t('Reportes'))}
+          {enlace('fuentes', t('Fuentes'))}
+          {admin && enlace('usuarios', t('Usuarios'))}
         </nav>}
         <div className="derecha">
-          <span className="quien"><strong>{sesion.empresa}</strong><small><a href="#/clave">{sesion.nombre}</a> · <button className="enlace" onClick={salir}>Salir</button></small></span>
-          {admin && !sesion.debe_cambiar && <a className="boton" href="#/cargar">Cargar equipos</a>}
+          <SelectorIdioma alElegir={elegirIdioma} corto />
+          <span className="quien"><strong>{sesion.empresa}</strong><small><a href="#/clave">{sesion.nombre}</a> · <button className="enlace" onClick={salir}>{t('Salir')}</button></small></span>
+          {admin && !sesion.debe_cambiar && <a className="boton" href="#/cargar">{t('Cargar equipos')}</a>}
         </div>
       </header>
-      <main>{contenido()}</main>
+      <main key={lengua}>{contenido()}</main>
     </>
   )
 }

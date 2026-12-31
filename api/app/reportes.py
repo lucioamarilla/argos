@@ -17,15 +17,17 @@ from weasyprint.urls import URLFetcher
 from app import consecuencias, consultas
 from app.catalogo import PRODUCTOS
 from app.evaluacion import ALERTA, DESACTUALIZADO, NO_SE, SIN_FALLAS
+from app import idioma
+from app.idioma import N_, tr
 
 TIPOS = {
-    "direccion": "Resumen para dirección",
-    "peligros": "Peligros priorizados",
-    "equipos": "Detalle por equipo",
+    "direccion": N_("Resumen para dirección"),
+    "peligros": N_("Peligros priorizados"),
+    "equipos": N_("Detalle por equipo"),
 }
 ESTADOS = {
-    ALERTA: "Falla usada en ataques", DESACTUALIZADO: "Desactualizado",
-    NO_SE: "No lo sé", SIN_FALLAS: "Sin fallas conocidas",
+    ALERTA: N_("Falla usada en ataques"), DESACTUALIZADO: N_("Desactualizado"),
+    NO_SE: N_("No lo sé"), SIN_FALLAS: N_("Sin fallas conocidas"),
 }
 MAXIMO_SIN_KEV = 30     # además de todas las de CISA KEV
 
@@ -36,7 +38,7 @@ ZONA = ZoneInfo(os.environ.get("ARGOS_ZONA", "America/Argentina/Buenos_Aires"))
 
 def _fecha(iso: str | None, hora: bool = False) -> str:
     if not iso:
-        return "sin dato"
+        return tr("sin dato")
     if len(iso) == 10:
         return "/".join(reversed(iso.split("-")))
     local = datetime.fromisoformat(iso).astimezone(ZONA)
@@ -46,23 +48,24 @@ def _fecha(iso: str | None, hora: bool = False) -> str:
 _entorno = Environment(loader=FileSystemLoader(AQUI / "plantillas"), autoescape=True,
                        trim_blocks=True, lstrip_blocks=True)
 _entorno.filters["fecha"] = _fecha
-_entorno.globals.update(ESTADOS=ESTADOS, SIN_TIPO=consecuencias.SIN_TIPO)
+_entorno.globals.update(ESTADOS=ESTADOS, SIN_TIPO=consecuencias.SIN_TIPO, tr=tr, idioma=idioma.actual)
 
 
 def _equipos(n: int) -> str:
-    return f"{n} {'equipo' if n == 1 else 'equipos'}"
+    return tr("1 equipo") if n == 1 else tr("{n} equipos", n=n)
 
 
 def _titular(total: int, por: dict) -> str:
     if not total:
-        return "No hay equipos cargados: no se sabe cómo está."
-    for estado, frase in ((ALERTA, "con fallas que ya se usan en ataques"),
-                          (DESACTUALIZADO, "con programas desactualizados")):
+        return tr("No hay equipos cargados: no se sabe cómo está.")
+    for estado, frase in ((ALERTA, N_("{n} de {equipos} con fallas que ya se usan en ataques.")),
+                          (DESACTUALIZADO, N_("{n} de {equipos} con programas desactualizados."))):
         if por[estado]:
-            return f"{por[estado]} de {_equipos(total)} {frase}."
+            return tr(frase, n=por[estado], equipos=_equipos(total))
     if por[NO_SE]:
-        return f"No se sabe cómo {'está' if por[NO_SE] == 1 else 'están'} {por[NO_SE]} de {_equipos(total)}."
-    return "Sin fallas conocidas en los programas evaluados."
+        frase = N_("No se sabe cómo está {n} de {equipos}.") if por[NO_SE] == 1 else N_("No se sabe cómo están {n} de {equipos}.")
+        return tr(frase, n=por[NO_SE], equipos=_equipos(total))
+    return tr("Sin fallas conocidas en los programas evaluados.")
 
 
 def armar(central: Connection, usuarios: Connection, tipo: str, grupo_id,
@@ -119,7 +122,7 @@ def armar(central: Connection, usuarios: Connection, tipo: str, grupo_id,
         "en_kev": fallas[c]["falla"].en_kev, "ransomware": detalle[c]["ransomware"],
         "epss": fallas[c]["falla"].epss, "gravedad": detalle[c]["gravedad"],
         "equipos": len(fallas[c]["equipos"]),
-        "podria": consecuencias.frases(detalle[c]["cwes"]) or [consecuencias.SIN_TIPO],
+        "podria": consecuencias.frases(detalle[c]["cwes"]) or [tr(consecuencias.SIN_TIPO)],
     } for c in listadas]
 
     # "Qué puede pasar": los tipos de las fallas usadas en ataques; si no hay, los de todas.
@@ -128,7 +131,7 @@ def armar(central: Connection, usuarios: Connection, tipo: str, grupo_id,
     con_ransomware = set().union(*(fallas[c]["equipos"] for c in ransomware)) if ransomware else set()
     por_estado = resumen["por_estado"]
     return {
-        "tipo": tipo, "titulo": TIPOS[tipo], "empresa": empresa,
+        "tipo": tipo, "titulo": tr(TIPOS[tipo]), "empresa": empresa,
         "grupo": grupos.get(grupo_id), "creado": ahora.isoformat(),
         "titular": _titular(resumen["equipos_total"], por_estado),
         "equipos_total": resumen["equipos_total"], "por_estado": por_estado,

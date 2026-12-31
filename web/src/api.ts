@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
+import { t, type Idioma } from './idioma'
 
 export type Estado = 'alerta' | 'desactualizado' | 'no_lo_se' | 'sin_fallas_conocidas'
 export const ESTADOS: Estado[] = ['alerta', 'desactualizado', 'no_lo_se', 'sin_fallas_conocidas']
 export type PorEstado = Record<Estado, number>
 
 export type Rol = 'administrador' | 'lectura'
-export type Sesion = { empresa: string; correo: string; nombre: string; rol: Rol; debe_cambiar: boolean; csrf: string }
+export type Sesion = { empresa: string; correo: string; nombre: string; rol: Rol; debe_cambiar: boolean; csrf: string; idioma: Idioma }
 export type Cuenta = {
   cuenta_id: string; nombre: string; correo: string; rol: Rol; activa: boolean
   ultimo_acceso: string | null; soy_yo: boolean
@@ -101,7 +102,7 @@ export async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T>
   try {
     respuesta = await fetch(ruta, { ...opciones, headers: { 'X-CSRF-Token': csrf, ...opciones?.headers } })
   } catch {
-    throw new Error('No se pudo conectar con Argos.')
+    throw new Error(t('No se pudo conectar con Argos.'))
   }
   const cuerpo = await respuesta.json().catch(() => null)
   if (respuesta.status === 401 && ruta !== '/sesion') dispatchEvent(new Event('sin-sesion'))

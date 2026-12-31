@@ -23,6 +23,7 @@ from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
 from app.lectores import es_cve
 from app.sesiones import Sesion, actual, administrador
+from app.idioma import IdiomaDelPedido, N_, tr
 
 # Sin documentación interactiva: sería una ruta más abierta sin sesión.
 app = FastAPI(title="Argos", docs_url=None, redoc_url=None, openapi_url=None)
@@ -32,6 +33,7 @@ app.add_middleware(
     session_cookie="argos", max_age=12 * 3600, same_site="strict",
     https_only=os.environ.get("ARGOS_COOKIE_SEGURA") == "1")
 app.add_middleware(TopeDeCuerpo)
+app.add_middleware(IdiomaDelPedido)
 # Que un nombre ajeno apuntado a 127.0.0.1 no llegue a la API desde el navegador.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
@@ -75,7 +77,7 @@ def salud(respuesta: Response):
 
 def _o_404(ficha: dict | None, que: str) -> dict:
     if ficha is None:
-        raise HTTPException(404, f"No existe {que}")
+        raise HTTPException(404, tr(que))
     return ficha
 
 
@@ -97,7 +99,7 @@ def _cargar(empresa_id: uuid.UUID, quien: str, leer, contenido: bytes, solo_revi
             if solo_revisar:
                 return carga.revisar(usuarios, lectura)
             resultado = carga.guardar(usuarios, empresa_id, lectura)
-            actividad.anotar(usuarios, empresa_id, quien, "Cargó equipos",
+            actividad.anotar(usuarios, empresa_id, quien, N_("Cargó equipos"),
                              f"{resultado['equipos_creados']} nuevos, "
                              f"{resultado['equipos_actualizados']} actualizados")
             historial.registrar(central, usuarios, empresa_id)
@@ -115,12 +117,12 @@ async def cargar(pedido: Request, revisar: bool = False,
     """
     leer = _LECTORES.get(pedido.headers.get("content-type", "").split(";")[0].strip().lower())
     if leer is None:
-        raise HTTPException(415, "Content-Type tiene que ser text/csv o application/json")
+        raise HTTPException(415, tr("Content-Type tiene que ser text/csv o application/json"))
     contenido = bytearray()
     async for parte in pedido.stream():
         contenido += parte
         if len(contenido) > carga.MAX_BYTES:
-            raise HTTPException(413, "El archivo supera los 5 MB")
+            raise HTTPException(413, tr("El archivo supera los 5 MB"))
     return await run_in_threadpool(_cargar, sesion.empresa_id, sesion.correo, leer, bytes(contenido), revisar)
 
 
@@ -144,7 +146,7 @@ def actualizar_fuentes(sesion: Sesion = Depends(administrador)):
             "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, 'ACTUALIZAR') "
             "ON CONFLICT (empresa_id, cve_id) WHERE estado = 'pendiente' DO NOTHING"
         ), {"e": sesion.empresa_id})
-        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Pidió actualizar las fuentes")
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, N_("Pidió actualizar las fuentes"))
     return {"pedido": True}
 
 
@@ -157,13 +159,13 @@ def resumen(sesion: Sesion = Depends(actual)):
 @api.get("/programas/{programa_id}")
 def programa(programa_id: uuid.UUID, sesion: Sesion = Depends(actual)):
     with de_empresa(sesion.empresa_id) as (central, usuarios):
-        return _o_404(consultas.estado_programa(central, usuarios, programa_id), "el programa")
+        return _o_404(consultas.estado_programa(central, usuarios, programa_id), N_("No existe el programa"))
 
 
 @api.get("/equipos/{equipo_id}")
 def equipo(equipo_id: uuid.UUID, sesion: Sesion = Depends(actual)):
     with de_empresa(sesion.empresa_id) as (central, usuarios):
-        return _o_404(consultas.estado_equipo(central, usuarios, equipo_id), "el equipo")
+        return _o_404(consultas.estado_equipo(central, usuarios, equipo_id), N_("No existe el equipo"))
 
 
 class NombreDeEquipo(BaseModel):
@@ -176,15 +178,15 @@ def renombrar_equipo(equipo_id: uuid.UUID, datos: NombreDeEquipo,
     """El nombre elegido se respeta aunque el próximo inventario traiga otro."""
     nombre = datos.nombre.strip()
     if not nombre or not nombre.isprintable():
-        raise HTTPException(422, "Falta el nombre o no es válido")
+        raise HTTPException(422, tr("Falta el nombre o no es válido"))
     with de_empresa(sesion.empresa_id) as (central, usuarios):
         anterior = usuarios.execute(text(
             "SELECT nombre FROM equipos WHERE equipo_id = :i FOR UPDATE"), {"i": equipo_id}).scalar()
-        _o_404(None if anterior is None else {}, "el equipo")
+        _o_404(None if anterior is None else {}, N_("No existe el equipo"))
         usuarios.execute(text(
             "UPDATE equipos SET nombre = :n, renombrado = true WHERE equipo_id = :i"),
             {"n": nombre, "i": equipo_id})
-        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Renombró un equipo",
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, N_("Renombró un equipo"),
                          f"{anterior} → {nombre}")
         historial.registrar(central, usuarios, sesion.empresa_id)
     return {"nombre": nombre}
@@ -196,8 +198,8 @@ def borrar_equipo(equipo_id: uuid.UUID, sesion: Sesion = Depends(administrador))
     with de_empresa(sesion.empresa_id) as (central, usuarios):
         nombre = usuarios.execute(text(
             "DELETE FROM equipos WHERE equipo_id = :i RETURNING nombre"), {"i": equipo_id}).scalar()
-        _o_404(None if nombre is None else {}, "el equipo")
-        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Borró un equipo", nombre)
+        _o_404(None if nombre is None else {}, N_("No existe el equipo"))
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, N_("Borró un equipo"), nombre)
         historial.registrar(central, usuarios, sesion.empresa_id)
 
 
@@ -219,7 +221,7 @@ def grupos(sesion: Sesion = Depends(actual)):
 @api.get("/grupos/{grupo_id}")
 def grupo(grupo_id: uuid.UUID, sesion: Sesion = Depends(actual)):
     with de_empresa(sesion.empresa_id) as (central, usuarios):
-        return _o_404(consultas.resumen_grupo(central, usuarios, grupo_id), "el grupo")
+        return _o_404(consultas.resumen_grupo(central, usuarios, grupo_id), N_("No existe el grupo"))
 
 
 @api.get("/cve/{cve}")
@@ -227,7 +229,7 @@ def cve(cve: str, sesion: Sesion = Depends(actual)):
     """Datos del CVE (si faltan, los pide a la sincronización) y a qué PC afecta."""
     cve = cve.strip().upper()
     if not es_cve(cve):
-        raise HTTPException(422, "No es un identificador CVE válido")
+        raise HTTPException(422, tr("No es un identificador CVE válido"))
     with de_empresa(sesion.empresa_id) as (central, usuarios):
         return buscar(central, usuarios, sesion.empresa_id, cve) | {
             "impacto": consultas.impacto_cve(central, usuarios, cve),
@@ -244,12 +246,12 @@ def crear_reporte(pedido: ReportePedido, sesion: Sesion = Depends(actual)):
     with de_empresa(sesion.empresa_id) as (central, usuarios):
         datos = reportes.armar(central, usuarios, pedido.tipo, pedido.grupo_id,
                                datetime.now(timezone.utc))
-        _o_404(datos, "el grupo")
+        _o_404(datos, N_("No existe el grupo"))
         reporte_id = usuarios.execute(text(
             "INSERT INTO reportes (empresa_id, grupo_id, tipo, alcance, creado, datos, pdf) "
             "VALUES (:e, :g, :t, :a, :c, CAST(:d AS jsonb), :p) RETURNING reporte_id"
         ), {"e": sesion.empresa_id, "g": pedido.grupo_id, "t": pedido.tipo,
-            "a": datos["grupo"] or "Toda la empresa", "c": datos["creado"],
+            "a": datos["grupo"] or tr("Toda la empresa"), "c": datos["creado"],
             "d": json.dumps(datos, default=str),
             "p": reportes.a_pdf(reportes.a_html(datos))}).scalar_one()
     return {"reporte_id": reporte_id}
@@ -272,7 +274,7 @@ def descargar_reporte(reporte_id: uuid.UUID, ver: bool = False,
             "SELECT tipo, creado, pdf FROM reportes WHERE reporte_id = :id"),
             {"id": reporte_id}).first()
     if fila is None:
-        raise HTTPException(404, "No existe el reporte")
+        raise HTTPException(404, tr("No existe el reporte"))
     modo = "inline" if ver else "attachment"
     nombre = f"argos-{fila.tipo}-{fila.creado.astimezone(reportes.ZONA):%Y-%m-%d-%H%M}.pdf"
     return Response(bytes(fila.pdf), media_type="application/pdf", headers={

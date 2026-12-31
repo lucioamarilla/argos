@@ -13,6 +13,8 @@ from sqlalchemy import Connection, text
 
 from app import correo, cuentas, empresas, frenos, sesiones
 from app.db import USUARIOS, fijar_empresa
+from app import idioma
+from app.idioma import tr
 
 publico = APIRouter()
 log = logging.getLogger("argos")
@@ -44,13 +46,13 @@ def _hay_cuenta(usuarios: Connection, direccion: str) -> bool:
 def _solo_json(pedido: Request) -> None:
     # Exigir JSON impide que otra página mande el formulario sin permiso del navegador.
     if pedido.headers.get("content-type", "").split(";")[0].strip() != "application/json":
-        raise HTTPException(415, "Content-Type tiene que ser application/json")
+        raise HTTPException(415, tr("Content-Type tiene que ser application/json"))
 
 
 def _abierto(pedido: Request) -> None:
     _solo_json(pedido)
     if not correo.configurado():
-        raise HTTPException(503, "El registro no está disponible: falta configurar el correo")
+        raise HTTPException(503, tr("El registro no está disponible: falta configurar el correo"))
 
 
 def _mandar(para: str, asunto: str, cuerpo: str) -> None:
@@ -58,13 +60,12 @@ def _mandar(para: str, asunto: str, cuerpo: str) -> None:
         correo.enviar(para, asunto, cuerpo)
     except correo.NoSePudo:
         log.exception("Falló el envío de un correo")
-        raise HTTPException(502, "No se pudo mandar el correo. Probá más tarde.") from None
+        raise HTTPException(502, tr("No se pudo mandar el correo. Probá más tarde.")) from None
 
 
 def _nombre_libre(usuarios: Connection, nombre: str) -> None:
     if any(e["nombre"].lower() == nombre.lower() for e in empresas.listar(usuarios)):
-        raise HTTPException(409, "Ya hay una empresa con ese nombre. Si es la tuya, pedile la "
-                                 "cuenta a su administrador; si no, usá otro nombre.")
+        raise HTTPException(409, tr("Ya hay una empresa con ese nombre. Si es la tuya, pedile la cuenta a su administrador; si no, usá otro nombre."))
 
 
 @publico.get("/registro")
@@ -87,12 +88,12 @@ def solicitar(datos: Pedido, pedido: Request):
     except cuentas.Invalido as error:
         raise HTTPException(422, str(error)) from None
     if not all(v and v.isprintable() for v in (nombre, empresa)):
-        raise HTTPException(422, "Completá tu nombre y el de la empresa")
+        raise HTTPException(422, tr("Completá tu nombre y el de la empresa"))
     try:
         frenos.reservar("alta-ip", pedido.client.host if pedido.client else "?")
         frenos.reservar("alta-correo", direccion)
     except frenos.Frenado:
-        raise HTTPException(429, "Demasiados pedidos. Probá de nuevo en 15 minutos.") from None
+        raise HTTPException(429, tr("Demasiados pedidos. Probá de nuevo en 15 minutos.")) from None
 
     # Lo que escribió quien pide no va en este correo: la casilla todavía puede ser ajena.
     with _transaccion() as usuarios:
@@ -101,22 +102,21 @@ def solicitar(datos: Pedido, pedido: Request):
                          {"c": direccion})
         _nombre_libre(usuarios, empresa)
         if _hay_cuenta(usuarios, direccion):
-            _mandar(direccion, "Argos: ya tenés una cuenta",
-                    "Alguien quiso crear una cuenta en Argos con este correo, que ya tiene una.\n"
-                    "Si no fuiste vos, no hace falta que hagas nada.")
+            _mandar(direccion, tr("Argos: ya tenés una cuenta"),
+                    tr("Alguien quiso crear una cuenta en Argos con este correo, que ya tiene una.\nSi no fuiste vos, no hace falta que hagas nada."))
         else:
             if usuarios.execute(text(
                     "SELECT count(*) FROM solicitudes")).scalar_one() >= PENDIENTES_MAXIMOS:
-                raise HTTPException(503, "No se pueden crear cuentas por ahora")
+                raise HTTPException(503, tr("No se pueden crear cuentas por ahora"))
             codigo = f"{secrets.randbelow(10**6):06d}"
             usuarios.execute(text(
                 "INSERT INTO solicitudes (nombre, correo, empresa, codigo, vence) VALUES "
                 "(:n, :c, :e, :k, now() + make_interval(mins => :m))"),
                 {"n": nombre, "c": direccion, "e": empresa, "k": _resumen(codigo),
                  "m": MINUTOS_CODIGO})
-            _mandar(direccion, "Argos: tu código de confirmación",
-                    f"Tu código es {codigo}. Vale {MINUTOS_CODIGO} minutos.\n"
-                    "Si no estás creando una cuenta en Argos, ignorá este correo.")
+            _mandar(direccion, tr("Argos: tu código de confirmación"),
+                    tr("Tu código es {codigo}. Vale {minutos} minutos.\nSi no estás creando una cuenta en Argos, ignorá este correo.",
+                       codigo=codigo, minutos=MINUTOS_CODIGO))
     return {"enviado": True}
 
 
@@ -137,7 +137,7 @@ def confirmar(datos: Codigo):
             "AND estado = 'sin_confirmar' AND vence > now() AND intentos < :t "
             "RETURNING solicitud_id, codigo"), {"c": direccion, "t": INTENTOS_CODIGO}).first()
     if fila is None or not secrets.compare_digest(fila.codigo, _resumen(codigo)):
-        raise HTTPException(422, "El código no es correcto o venció. Pedí uno nuevo.")
+        raise HTTPException(422, tr("El código no es correcto o venció. Pedí uno nuevo."))
     token = secrets.token_urlsafe(32)
     with _transaccion() as usuarios:
         _ver_solicitudes(usuarios)
@@ -147,7 +147,7 @@ def confirmar(datos: Codigo):
                 "vence = now() + make_interval(mins => :m) "
                 "WHERE solicitud_id = :i AND estado = 'sin_confirmar'"),
                 {"k": _resumen(token), "m": MINUTOS_CLAVE, "i": fila.solicitud_id}).rowcount:
-            raise HTTPException(422, "Ese código ya se usó")
+            raise HTTPException(422, tr("Ese código ya se usó"))
     return {"token": token}
 
 
@@ -168,7 +168,7 @@ def crear_cuenta(datos: Clave, pedido: Request):
             "DELETE FROM solicitudes WHERE codigo = :k AND estado = 'pendiente' AND vence > now() "
             "RETURNING empresa_id, nombre, correo, empresa"), {"k": _resumen(datos.token)}).first()
         if s is None:
-            raise HTTPException(422, "Pasó demasiado tiempo. Empezá de nuevo.")
+            raise HTTPException(422, tr("Pasó demasiado tiempo. Empezá de nuevo."))
         # Dos altas a la vez con el mismo nombre: la segunda espera y ve la primera.
         usuarios.execute(text("SELECT pg_advisory_xact_lock(hashtext(lower(:n)))"),
                          {"n": s.empresa})
@@ -179,6 +179,8 @@ def crear_cuenta(datos: Clave, pedido: Request):
         try:
             cuenta_id = cuentas.crear(usuarios, s.empresa_id, s.correo, s.nombre, datos.clave,
                                       "administrador")
+            usuarios.execute(text("UPDATE cuentas SET idioma = :l WHERE cuenta_id = :i"),
+                             {"l": idioma.actual(), "i": cuenta_id})
         except cuentas.Invalido as error:
             raise HTTPException(422, str(error)) from None   # la transacción se deshace entera
         usuarios.execute(text("UPDATE cuentas SET ultimo_acceso = now() WHERE cuenta_id = :i"),

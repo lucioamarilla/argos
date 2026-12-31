@@ -7,6 +7,7 @@ https://ubuntu.com/about/release-cycle
 https://www.debian.org/releases/
 """
 from datetime import date
+from app.idioma import tr
 
 CON_SOPORTE, SIN_SOPORTE, NO_SE = "con_soporte", "sin_soporte", "no_lo_se"
 
@@ -47,23 +48,23 @@ def soporte(sistema: str | None, version: str | None, hoy: date | None = None) -
     if sistema in ("windows", "windows 10", "windows 11"):
         v = version.upper()
         if sistema == "windows 10":
-            fines, aclaracion = (date(2025, 10, 14),), " (salvo actualizaciones extendidas ESU)"
+            fines, aclaracion = (date(2025, 10, 14),), tr(" (salvo actualizaciones extendidas ESU)")
         elif sistema == "windows 11" and v in _WINDOWS_11:
             fines = _WINDOWS_11[v]
     elif sistema == "ubuntu" and version[:5] in _UBUNTU:
-        fines, aclaracion = (_UBUNTU[version[:5]],), " (sin contar Ubuntu Pro)"
+        fines, aclaracion = (_UBUNTU[version[:5]],), tr(" (sin contar Ubuntu Pro)")
     elif sistema == "debian" and version.split(".")[0] in _DEBIAN:
         fines = (_DEBIAN[version.split(".")[0]],)
     elif sistema == "windows server" and version.upper() in _SERVER:
-        fines, aclaracion = (_SERVER[version.upper()],), " (salvo actualizaciones pagas ESU)"
+        fines, aclaracion = (_SERVER[version.upper()],), tr(" (salvo actualizaciones pagas ESU)")
     elif sistema in ("rhel", "rocky", "almalinux") and version.split(".")[0] in _RHEL:
         fines = (_RHEL[version.split(".")[0]],)
     elif sistema == "centos" and version.split(".")[0] in _CENTOS:
         fines = (_CENTOS[version.split(".")[0]],)
     if fines is None:
-        return NO_SE, "No se reconoce el sistema o su versión"
+        return NO_SE, tr("No se reconoce el sistema o su versión")
     if hoy > max(fines):
-        return SIN_SOPORTE, f"Sin soporte desde el {max(fines):%d/%m/%Y}{aclaracion}"
+        return SIN_SOPORTE, tr("Sin soporte desde el {fecha}", fecha=f"{max(fines):%d/%m/%Y}") + aclaracion
     if hoy <= min(fines):
-        return CON_SOPORTE, f"Con soporte hasta el {min(fines):%d/%m/%Y}"
-    return NO_SE, "Depende de la edición de Windows, que no se conoce"
+        return CON_SOPORTE, tr("Con soporte hasta el {fecha}", fecha=f"{min(fines):%d/%m/%Y}")
+    return NO_SE, tr("Depende de la edición de Windows, que no se conoce")

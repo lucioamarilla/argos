@@ -1,6 +1,7 @@
 import { useState, type DragEvent } from 'react'
 import { pedir, type Cargado, type Revision } from './api'
 import { Ojo, equipos } from './comunes'
+import { t } from './idioma'
 
 const MAXIMO = 5 * 1024 * 1024
 const COLUMNAS = 'identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario'
@@ -43,7 +44,7 @@ export function Cargar({ empresa }: { empresa: string }) {
     const bien: Archivo[] = []
     const mal: string[] = []
     for (const f of lista) {
-      if (f.size > MAXIMO) { mal.push(`${f.name}: supera los 5 MB.`); continue }
+      if (f.size > MAXIMO) { mal.push(`${f.name}: ${t('supera los 5 MB.')}`); continue }
       try { bien.push({ f, revision: await enviar<Revision>(f, true) }) }
       catch (e) { mal.push(`${f.name}: ${(e as Error).message}`) }
     }
@@ -76,66 +77,66 @@ export function Cargar({ empresa }: { empresa: string }) {
 
   return (
     <>
-      <p className="migas">cargar / {empresa}</p>
-      <h1>{revision ? 'Revisá antes de guardar.' : 'Sumá equipos para que Argos los mire.'}</h1>
+      <p className="migas">{t('cargar')} / {empresa}</p>
+      <h1>{revision ? t('Revisá antes de guardar.') : t('Sumá equipos para que Argos los mire.')}</h1>
       {error && <p className="aviso" role="alert">{error}</p>}
-      {ocupado && <p className="suave" role="status">Leyendo el archivo…</p>}
+      {ocupado && <p className="suave" role="status">{t('Leyendo el archivo…')}</p>}
 
       {listo && <>
-        <p role="status">Guardado: {equipos(listo.equipos_creados)} nuevos y {listo.equipos_actualizados} actualizados
-          {listo.equipos_rechazados.length > 0 && `. Sin cargar por errores: ${listo.equipos_rechazados.length}`}.</p>
-        <p><a className="boton" href={`#/inicio`}>Ver qué actualizar</a></p>
+        <p role="status">{t('Guardado. Nuevos: {nuevos}. Actualizados: {actualizados}.', { nuevos: listo.equipos_creados, actualizados: listo.equipos_actualizados })}
+          {listo.equipos_rechazados.length > 0 && ` ${t('Sin cargar por errores: {n}.', { n: listo.equipos_rechazados.length })}`}</p>
+        <p><a className="boton" href={`#/inicio`}>{t('Ver qué actualizar')}</a></p>
       </>}
 
       {!revision && <>
         <label className="soltar" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
           <Ojo estado="no_lo_se" ancho={90} />
-          <strong>Soltá acá tus archivos CSV o JSON</strong>
-          <span className="suave">o elegilo desde tu computadora</span>
+          <strong>{t('Soltá acá tus archivos CSV o JSON')}</strong>
+          <span className="suave">{t('o elegilo desde tu computadora')}</span>
           <input type="file" multiple accept=".csv,.json,text/csv,application/json"
             onChange={(e) => { revisarArchivos([...(e.target.files ?? [])]); e.target.value = '' }} />
         </label>
-        <h2>Que cada PC arme su archivo</h2>
-        <p>El script solo lee, no instala nada y no usa la red. Podés abrirlo y leerlo antes de correrlo.</p>
+        <h2>{t('Que cada PC arme su archivo')}</h2>
+        <p>{t('El script solo lee, no instala nada y no usa la red. Podés abrirlo y leerlo antes de correrlo.')}</p>
         <div className="botones">
-          <a className="boton secundario" href="/scripts/windows" download>Script para Windows</a>
-          <a className="boton secundario" href="/scripts/linux" download>Script para Linux</a>
+          <a className="boton secundario" href="/scripts/windows" download>{t('Script para Windows')}</a>
+          <a className="boton secundario" href="/scripts/linux" download>{t('Script para Linux')}</a>
         </div>
-        <p className="suave">Windows: <span className="mono">powershell -ExecutionPolicy Bypass -File .\argos-inventario.ps1 -Grupo "Administración"</span></p>
-        <p className="suave">Linux: <span className="mono">sh argos-inventario.sh -g "Administración"</span></p>
-        <p className="suave">Cada uno deja un archivo JSON. Subí todos juntos.</p>
-        <h2>O armalo a mano</h2>
-        <p className="suave">CSV para muchos equipos, una fila por programa, separado por punto y coma:</p>
+        <p className="suave">Windows: <span className="mono">powershell -ExecutionPolicy Bypass -File .\argos-inventario.ps1 -Grupo "{t('Administración')}"</span></p>
+        <p className="suave">Linux: <span className="mono">sh argos-inventario.sh -g "{t('Administración')}"</span></p>
+        <p className="suave">{t('Cada uno deja un archivo JSON. Subí todos juntos.')}</p>
+        <h2>{t('O armalo a mano')}</h2>
+        <p className="suave">{t('CSV para muchos equipos, una fila por programa, separado por punto y coma:')}</p>
         <p className="mono suave corta">{COLUMNAS}</p>
-        <p className="suave">JSON para un equipo, con esos mismos datos y una lista <span className="mono">programas</span>.</p>
+        <p className="suave">{t('JSON para un equipo, con esos mismos datos y una lista')} <span className="mono">programas</span>.</p>
       </>}
 
       {revision && <>
-        <p className="suave">{equipos(revision.equipos)} ({revision.equipos_nuevos} nuevos, {revision.equipos_actualizados} se actualizan)
-          · {revision.programas_reconocidos} programas reconocidos · grupos: {revision.grupos.join(', ') || 'ninguno'}</p>
+        <p className="suave">{equipos(revision.equipos)} ({t('{nuevos} nuevos, {actualizados} se actualizan', { nuevos: revision.equipos_nuevos, actualizados: revision.equipos_actualizados })})
+          · {t('Programas reconocidos: {n}', { n: revision.programas_reconocidos })} · {t('grupos')}: {revision.grupos.join(', ') || t('ninguno')}</p>
         {revision.errores.length > 0 && <>
-          <h2>Filas con error</h2>
-          <p className="aviso">Los equipos con algún error no se cargan: {revision.equipos_rechazados.length}.</p>
+          <h2>{t('Filas con error')}</h2>
+          <p className="aviso">{t('Los equipos con algún error no se cargan: {n}.', { n: revision.equipos_rechazados.length })}</p>
           <div className="desliza"><table>
-            <thead><tr><th>Fila</th><th>Identificador</th><th>Problema</th></tr></thead>
+            <thead><tr><th>{t('Fila')}</th><th>{t('Identificador')}</th><th>{t('Problema')}</th></tr></thead>
             <tbody>{revision.errores.map((e, i) =>
               <tr key={i}><td className="mono">{e.fila}</td><td className="mono">{e.identificador}</td><td>{e.motivo}</td></tr>)}</tbody>
           </table></div>
         </>}
         {revision.avisos.length > 0 && <>
-          <h2>Va a quedar como “no lo sé” ({revision.avisos_total})</h2>
+          <h2>{t('Va a quedar como “no lo sé”')} ({revision.avisos_total})</h2>
           <div className="desliza"><table>
-            <thead><tr><th>Equipo</th><th>Lo que decía el archivo</th><th>Problema</th></tr></thead>
+            <thead><tr><th>{t('Equipo')}</th><th>{t('Lo que decía el archivo')}</th><th>{t('Problema')}</th></tr></thead>
             <tbody>{revision.avisos.map((a, i) =>
               <tr key={i}><td className="mono">{a.equipo}</td><td className="mono">{a.dicho}</td><td>{a.problema}</td></tr>)}</tbody>
           </table></div>
-          {revision.avisos_total > revision.avisos.length && <p className="suave">Se muestran los primeros {revision.avisos.length}.</p>}
+          {revision.avisos_total > revision.avisos.length && <p className="suave">{t('Se muestran los primeros {n}.', { n: revision.avisos.length })}</p>}
         </>}
-        <p>Lo que Argos no reconoce queda como “no lo sé”. Nunca como “sin fallas”.</p>
-        <p className="suave">Si un equipo ya estaba, su lista de programas se reemplaza por la del archivo.</p>
+        <p>{t('Lo que Argos no reconoce queda como “no lo sé”. Nunca como “sin fallas”.')}</p>
+        <p className="suave">{t('Si un equipo ya estaba, su lista de programas se reemplaza por la del archivo.')}</p>
         <div className="botones">
-          <button className="boton" disabled={ocupado || revision.equipos === 0} onClick={guardar}>Guardar</button>
-          <button className="boton secundario" onClick={() => elegir([])}>Subir otros archivos</button>
+          <button className="boton" disabled={ocupado || revision.equipos === 0} onClick={guardar}>{t('Guardar')}</button>
+          <button className="boton secundario" onClick={() => elegir([])}>{t('Subir otros archivos')}</button>
         </div>
       </>}
     </>

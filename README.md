@@ -25,6 +25,7 @@ Si no puede saberlo, dice **«no lo sé»**. Nunca lo da por bueno.
 - [Requisitos](#requisitos)
 - [Instalación](#instalación)
 - [Uso](#uso)
+- [Idiomas](#idiomas)
 - [Formato CSV](#formato-csv)
 - [Qué evalúa](#qué-evalúa)
 - [Copia y restauración de la base](#copia-y-restauración-de-la-base)
@@ -41,6 +42,7 @@ Si no puede saberlo, dice **«no lo sé»**. Nunca lo da por bueno.
 - **Ordena el trabajo:** la pantalla de inicio muestra qué hacer primero, por grupo y por equipo.
 - **Es honesto con lo que no sabe:** un dato faltante, un programa no reconocido o una fuente caída
   quedan como «no lo sé», nunca como «no encontrado» ni como «bien».
+- **En tres idiomas:** español, inglés y portugués, a elección de cada cuenta.
 - **Varias empresas, un solo lugar:** cada empresa ve solo sus datos. Los usuarios tienen rol de
   administrador o de solo lectura.
 
@@ -143,6 +145,12 @@ El administrador puede renombrar y borrar equipos, y en «Usuarios» ve quién h
 Para enviar con Gmail, `sh conectar-gmail.sh` pide una contraseña de aplicación, la guarda en `.env`
 (que no se sube a Git) y manda un correo de prueba.
 
+## Idiomas
+
+Se elige en la entrada o en la cabecera (ES, EN, PT) y queda guardado en la cuenta. Cambia la interfaz,
+los mensajes, los correos y los reportes que se generen desde ese momento. Las descripciones de las
+fallas vienen en inglés de la fuente, y los scripts de inventario están en español.
+
 ## Formato CSV
 
 UTF-8, separado por `;`, una fila por programa instalado:
@@ -238,6 +246,7 @@ Dentro de `api/app/`:
 | `empresas.py`, `historial.py`, `ficticios.py` | Empresas, historial y datos de prueba |
 | `cuentas.py`, `sesiones.py`, `db.py` | Usuarios, claves, sesiones y empresa activa en la base |
 | `reportes.py`, `plantillas/reporte.html`, `soporte.py` | Reportes en PDF y soporte de sistemas |
+| `idioma.py`, `textos.py` | Español, inglés y portugués (la interfaz, en `web/src/textos.ts`) |
 | `medir.py`, `casos_conocidos.csv` | Mide el motor contra casos conocidos |
 | `scripts/` | Inventario para Linux (`.sh`) y Windows (`.ps1`) |
 

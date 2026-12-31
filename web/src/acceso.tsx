@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { pedir, usar, type Sesion } from './api'
 import { CampoCodigo, Clave, Logo } from './comunes'
+import { t } from './idioma'
 
 const json = (method: string, cuerpo: object) =>
   ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
@@ -40,23 +41,23 @@ export function Entrar({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
   return (
     <form className="acceso" onSubmit={(e) => hacer(e, entrar)}>
       <Logo tamano={72} />
-      <h1>{pideCodigo ? 'Confirmá que sos vos' : 'Entrá a tu panel'}</h1>
+      <h1>{pideCodigo ? t('Confirmá que sos vos') : t('Entrá a tu panel')}</h1>
       {pideCodigo ? <>
-        <p className="suave">Es la primera vez desde este navegador. Mandamos un código a {correo}.</p>
+        <p className="suave">{t('Es la primera vez desde este navegador. Mandamos un código a {correo}.', { correo })}</p>
         <CampoCodigo valor={codigo} alEscribir={escribirCodigo} />
       </> : <>
-        <label>Correo<input type="email" autoComplete="username" required maxLength={256} value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>
-        <Clave etiqueta="Clave" valor={clave} alEscribir={escribirClave} />
+        <label>{t('Correo')}<input type="email" autoComplete="username" required maxLength={256} value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>
+        <Clave etiqueta={t('Clave')} valor={clave} alEscribir={escribirClave} />
       </>}
-      <button className="boton" disabled={esperando}>Entrar</button>
+      <button className="boton" disabled={esperando}>{t('Entrar')}</button>
       {aviso && <p className="aviso" role="alert">{aviso}</p>}
-      {pideCodigo ? <button type="button" className="enlace" onClick={() => { pedirlo(false); escribirCodigo('') }}>Volver</button> : <>
+      {pideCodigo ? <button type="button" className="enlace" onClick={() => { pedirlo(false); escribirCodigo('') }}>{t('Volver')}</button> : <>
         {registro.datos?.disponible && <>
-          <p><a href="#/olvide">Olvidé mi contraseña</a></p>
-          <p><a href="#/registro">Crear una cuenta para mi empresa</a></p>
+          <p><a href="#/olvide">{t('Olvidé mi contraseña')}</a></p>
+          <p><a href="#/registro">{t('Crear una cuenta para mi empresa')}</a></p>
         </>}
-        <p className="suave">¿Tu empresa ya usa Argos? Pedí la cuenta a su administrador.</p>
-        {registro.datos?.soporte && <p className="suave">Soporte: <a href={`mailto:${registro.datos.soporte}`}>{registro.datos.soporte}</a></p>}
+        <p className="suave">{t('¿Tu empresa ya usa Argos? Pedí la cuenta a su administrador.')}</p>
+        {registro.datos?.soporte && <p className="suave">{t('Soporte')}: <a href={`mailto:${registro.datos.soporte}`}>{registro.datos.soporte}</a></p>}
       </>}
     </form>
   )
@@ -74,21 +75,21 @@ export function Olvide({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
     marcar(true)
   }
   const cambiar = async () => {
-    if (nueva !== otra) throw new Error('Las dos claves no coinciden.')
+    if (nueva !== otra) throw new Error(t('Las dos claves no coinciden.'))
     alEntrar(await pedir<Sesion>('/recuperar/confirmar', json('POST', { correo, codigo, nueva })))
   }
   return (
     <form className="acceso" onSubmit={(e) => hacer(e, enviado ? cambiar : mandar)}>
-      <h1>{enviado ? 'Elegí una clave nueva' : 'Olvidé mi contraseña'}</h1>
+      <h1>{enviado ? t('Elegí una clave nueva') : t('Olvidé mi contraseña')}</h1>
       {enviado ? <>
-        <p className="suave">Si {correo} tiene una cuenta, le llegó un código. Vale 10 minutos.</p>
+        <p className="suave">{t('Si {correo} tiene una cuenta, le llegó un código. Vale 10 minutos.', { correo })}</p>
         <CampoCodigo valor={codigo} alEscribir={escribirCodigo} />
-        <Clave etiqueta="Clave nueva (mínimo 12 caracteres)" valor={nueva} alEscribir={escribirNueva} nueva />
-        <Clave etiqueta="Repetila" valor={otra} alEscribir={escribirOtra} nueva />
-      </> : <label>Tu correo<input type="email" required maxLength={256} autoComplete="username" value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>}
-      <button className="boton" disabled={esperando}>{enviado ? 'Guardar y entrar' : 'Enviar código'}</button>
+        <Clave etiqueta={t('Clave nueva (mínimo 12 caracteres)')} valor={nueva} alEscribir={escribirNueva} nueva />
+        <Clave etiqueta={t('Repetila')} valor={otra} alEscribir={escribirOtra} nueva />
+      </> : <label>{t('Tu correo')}<input type="email" required maxLength={256} autoComplete="username" value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>}
+      <button className="boton" disabled={esperando}>{enviado ? t('Guardar y entrar') : t('Enviar código')}</button>
       {aviso && <p className="aviso" role="alert">{aviso}</p>}
-      <p><a href="#/">Volver a la entrada</a></p>
+      <p><a href="#/">{t('Volver a la entrada')}</a></p>
     </form>
   )
 }
@@ -101,23 +102,23 @@ export function CambiarClave({ provisoria, alCambiar }: { provisoria: boolean; a
   const [pideCodigo, pedirlo] = useState(false)
   const { aviso, avisar, esperando, hacer } = usarEnvio()
   const guardar = async () => {
-    if (nueva !== otra) throw new Error('Las dos claves nuevas no coinciden.')
+    if (nueva !== otra) throw new Error(t('Las dos claves nuevas no coinciden.'))
     const r = await pedir<ConCodigo>('/sesion/clave', json('PUT', { actual, nueva, codigo: pideCodigo ? codigo : '' }))
     if ('codigo_requerido' in r) return pedirlo(true)
     alCambiar(r)
-    avisar('Clave cambiada.')
+    avisar(t('Clave cambiada.'))
     pedirlo(false)
     escribirActual(''); escribirNueva(''); escribirOtra(''); escribirCodigo('')
   }
   return (
     <form className="acceso" onSubmit={(e) => hacer(e, guardar)}>
-      <h1>{provisoria ? 'Elegí tu clave' : 'Cambiar mi clave'}</h1>
-      {provisoria && <p className="suave">La que te dieron es provisoria.</p>}
-      <Clave etiqueta="Clave actual" valor={actual} alEscribir={escribirActual} />
-      <Clave etiqueta="Clave nueva (mínimo 12 caracteres)" valor={nueva} alEscribir={escribirNueva} nueva />
-      <Clave etiqueta="Repetila" valor={otra} alEscribir={escribirOtra} nueva />
+      <h1>{provisoria ? t('Elegí tu clave') : t('Cambiar mi clave')}</h1>
+      {provisoria && <p className="suave">{t('La que te dieron es provisoria.')}</p>}
+      <Clave etiqueta={t('Clave actual')} valor={actual} alEscribir={escribirActual} />
+      <Clave etiqueta={t('Clave nueva (mínimo 12 caracteres)')} valor={nueva} alEscribir={escribirNueva} nueva />
+      <Clave etiqueta={t('Repetila')} valor={otra} alEscribir={escribirOtra} nueva />
       {pideCodigo && <CampoCodigo valor={codigo} alEscribir={escribirCodigo} />}
-      <button className="boton" disabled={esperando}>{pideCodigo ? 'Confirmar' : 'Guardar'}</button>
+      <button className="boton" disabled={esperando}>{pideCodigo ? t('Confirmar') : t('Guardar')}</button>
       {aviso && <p className="aviso" role="status">{aviso}</p>}
     </form>
   )
@@ -135,19 +136,19 @@ export function CambiarCorreo({ actual, alCambiar }: { actual: string; alCambiar
       return pedirlo(true)
     }
     alCambiar(await pedir<Sesion>('/sesion/correo/confirmar', json('POST', { codigo })))
-    avisar('Correo cambiado.')
+    avisar(t('Correo cambiado.'))
     pedirlo(false)
     escribirCorreo(''); escribirClave(''); escribirCodigo('')
   }
   return (
     <form className="acceso" onSubmit={(e) => hacer(e, guardar)}>
-      <h2>Cambiar mi correo</h2>
-      <p className="suave">Hoy entrás con {actual}.</p>
+      <h2>{t('Cambiar mi correo')}</h2>
+      <p className="suave">{t('Hoy entrás con {correo}.', { correo: actual })}</p>
       {pideCodigo ? <CampoCodigo valor={codigo} alEscribir={escribirCodigo} /> : <>
-        <label>Correo nuevo<input type="email" required maxLength={256} value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>
-        <Clave etiqueta="Tu clave" valor={clave} alEscribir={escribirClave} />
+        <label>{t('Correo nuevo')}<input type="email" required maxLength={256} value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>
+        <Clave etiqueta={t('Tu clave')} valor={clave} alEscribir={escribirClave} />
       </>}
-      <button className="boton" disabled={esperando}>{pideCodigo ? 'Confirmar' : 'Enviar código al correo nuevo'}</button>
+      <button className="boton" disabled={esperando}>{pideCodigo ? t('Confirmar') : t('Enviar código al correo nuevo')}</button>
       {aviso && <p className="aviso" role="status">{aviso}</p>}
     </form>
   )
@@ -190,43 +191,43 @@ export function CrearCuenta({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
     ir('clave')
   }
   const crear = async () => {
-    if (nueva !== otra) throw new Error('Las dos claves no coinciden.')
+    if (nueva !== otra) throw new Error(t('Las dos claves no coinciden.'))
     alEntrar(await enviarJson<Sesion>('/clave-nueva', { token, clave: nueva }))
   }
-  const volver = <button type="button" className="enlace" onClick={() => { ir('datos'); fijarError('') }}>Empezar de nuevo</button>
+  const volver = <button type="button" className="enlace" onClick={() => { ir('datos'); fijarError('') }}>{t('Empezar de nuevo')}</button>
   const aviso = error && <p className="aviso" role="alert">{error}</p>
 
   if (paso === 'clave') return (
     <form className="acceso" onSubmit={(e) => hacer(e, crear)}>
-      <h1>Elegí tu clave</h1>
-      <p className="suave">Correo confirmado: {correo}</p>
-      <Clave etiqueta="Clave (mínimo 12 caracteres)" valor={nueva} alEscribir={escribirNueva} nueva />
-      <Clave etiqueta="Repetila" valor={otra} alEscribir={escribirOtra} nueva />
-      <button className="boton" disabled={esperando}>Crear cuenta</button>
+      <h1>{t('Elegí tu clave')}</h1>
+      <p className="suave">{t('Correo confirmado: {correo}', { correo })}</p>
+      <Clave etiqueta={t('Clave (mínimo 12 caracteres)')} valor={nueva} alEscribir={escribirNueva} nueva />
+      <Clave etiqueta={t('Repetila')} valor={otra} alEscribir={escribirOtra} nueva />
+      <button className="boton" disabled={esperando}>{t('Crear cuenta')}</button>
       {aviso}
       {volver}
     </form>
   )
   if (paso === 'codigo') return (
     <form className="acceso" onSubmit={(e) => hacer(e, confirmar)}>
-      <h1>Revisá tu correo</h1>
-      <p className="suave">Si {correo} puede crear una cuenta, le llegó un código de 6 dígitos. Vale 10 minutos.</p>
-      <label>Código<input inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} value={codigo} onChange={(e) => escribirCodigo(e.target.value)} /></label>
-      <button className="boton" disabled={esperando}>Confirmar</button>
+      <h1>{t('Revisá tu correo')}</h1>
+      <p className="suave">{t('Si {correo} puede crear una cuenta, le llegó un código de 6 dígitos. Vale 10 minutos.', { correo })}</p>
+      <label>{t('Código')}<input inputMode="numeric" autoComplete="one-time-code" required pattern="[0-9]{6}" maxLength={6} value={codigo} onChange={(e) => escribirCodigo(e.target.value)} /></label>
+      <button className="boton" disabled={esperando}>{t('Confirmar')}</button>
       {aviso}
       {volver}
     </form>
   )
   return (
     <form className="acceso" onSubmit={(e) => hacer(e, pedirCodigo)}>
-      <h1>Crear cuenta</h1>
-      <p className="suave">Vas a administrar tu empresa. Solo vos y las cuentas que crees ven sus datos.</p>
-      <label>Tu nombre<input required maxLength={100} autoComplete="name" value={nombre} onChange={(e) => escribirNombre(e.target.value)} /></label>
-      <label>Tu correo<input type="email" required maxLength={256} autoComplete="email" value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>
-      <label>Empresa<input required maxLength={100} autoComplete="organization" value={empresa} onChange={(e) => escribirEmpresa(e.target.value)} /></label>
-      <button className="boton" disabled={esperando}>Enviar código</button>
+      <h1>{t('Crear cuenta')}</h1>
+      <p className="suave">{t('Vas a administrar tu empresa. Solo vos y las cuentas que crees ven sus datos.')}</p>
+      <label>{t('Tu nombre')}<input required maxLength={100} autoComplete="name" value={nombre} onChange={(e) => escribirNombre(e.target.value)} /></label>
+      <label>{t('Tu correo')}<input type="email" required maxLength={256} autoComplete="email" value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>
+      <label>{t('Empresa')}<input required maxLength={100} autoComplete="organization" value={empresa} onChange={(e) => escribirEmpresa(e.target.value)} /></label>
+      <button className="boton" disabled={esperando}>{t('Enviar código')}</button>
       {aviso}
-      <p><a href="#/">Ya tengo cuenta</a></p>
+      <p><a href="#/">{t('Ya tengo cuenta')}</a></p>
     </form>
   )
 }

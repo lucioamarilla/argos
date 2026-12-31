@@ -13,6 +13,7 @@ from sqlalchemy import Connection, text
 from app import consultas
 from app.evaluacion import ALERTA, NO_SE
 from app.reportes import ZONA
+from app.idioma import tr
 
 # Orden en que se muestran dentro de una misma foto.
 TIPOS = ("inicio", "corregido", "nueva", "cambio", "sin_evaluar", "retirada", "quitado",
@@ -171,6 +172,8 @@ def ver(central: Connection, usuarios: Connection, empresa_id) -> dict:
     eventos = [dict(f) for f in usuarios.execute(text(
         "SELECT momento, tipo, nombre, equipos, fallas, en_ataques FROM eventos "
         "ORDER BY momento DESC, evento_id LIMIT 200")).mappings()]
+    for e in eventos:
+        e["nombre"] = tr(e["nombre"]) if e["nombre"] else ""
     eventos.sort(key=lambda e: (-e["momento"].timestamp(), TIPOS.index(e["tipo"]),
                                 -e["en_ataques"], e["nombre"]))
     # Una barra por semana: el último día con datos de cada una de las últimas seis.

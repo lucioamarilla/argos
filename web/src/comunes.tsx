@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ESTADOS, type Estado, type Fuente, type PorEstado } from './api'
+import { t, type Clave as Texto } from './idioma'
 
-export const NOMBRE: Record<Estado, string> = {
+export const NOMBRE: Record<Estado, Texto> = {
   alerta: 'Falla usada en ataques',
   desactualizado: 'Desactualizado',
   no_lo_se: 'No lo sé',
   sin_fallas_conocidas: 'Sin fallas conocidas',
 }
 
-const CONTEO: Record<Estado, string> = {
+const CONTEO: Record<Estado, Texto> = {
   alerta: 'con fallas usadas en ataques', desactualizado: 'con programas desactualizados',
   no_lo_se: 'no lo sé', sin_fallas_conocidas: 'sin fallas conocidas',
 }
-export const resumir = (por: PorEstado) => ESTADOS.map((e) => `${por[e]} ${CONTEO[e]}`).join(' · ')
-export const sistema = (n: string | null) => n ? n[0].toUpperCase() + n.slice(1) : 'sin dato'
+export const resumir = (por: PorEstado) => ESTADOS.map((e) => `${por[e]} ${t(CONTEO[e])}`).join(' · ')
+export const sistema = (n: string | null) => n ? n[0].toUpperCase() + n.slice(1) : t('sin dato')
 
 /** Sin `conTexto`, el nombre del estado va como etiqueta accesible. */
 export function Ojo({ estado, ancho = 34, conTexto = false }:
@@ -23,8 +24,8 @@ export function Ojo({ estado, ancho = 34, conTexto = false }:
   const dibujo = (
     <svg className={`ojo ${estado}`} width={ancho} height={ancho * 0.875} viewBox="0 -4 48 42"
       fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
-      {...(conTexto ? { 'aria-hidden': true } : { role: 'img', 'aria-label': NOMBRE[estado] })}>
-      {!conTexto && <title>{NOMBRE[estado]}</title>}
+      {...(conTexto ? { 'aria-hidden': true } : { role: 'img', 'aria-label': t(NOMBRE[estado]) })}>
+      {!conTexto && <title>{t(NOMBRE[estado])}</title>}
       {estado === 'alerta' && <>
         <path d={contorno} />
         <circle cx="24" cy="20" r="8" fill="currentColor" />
@@ -44,7 +45,7 @@ export function Ojo({ estado, ancho = 34, conTexto = false }:
     </svg>
   )
   return conTexto
-    ? <span className="estado">{dibujo}<span>{NOMBRE[estado]}</span></span>
+    ? <span className="estado">{dibujo}<span>{t(NOMBRE[estado])}</span></span>
     : dibujo
 }
 
@@ -82,22 +83,22 @@ export function AvisoFuentes({ fuentes }: { fuentes: Fuente[] }) {
   if (fuentes.length && !viejas.length) return null
   return (
     <p className="aviso">
-      {viejas.length ? `Sin actualizar: ${viejas.map((f) => f.nombre).join(', ')}. ` : 'Todavía no hay datos de ninguna fuente. '}
-      Las respuestas pueden estar incompletas. <a href="#/fuentes">Ver fuentes</a>
+      {viejas.length ? `${t('Sin actualizar: {fuentes}.', { fuentes: viejas.map((f) => f.nombre).join(', ') })} ` : `${t('Todavía no hay datos de ninguna fuente.')} `}
+      {t('Las respuestas pueden estar incompletas.')} <a href="#/fuentes">{t('Ver fuentes')}</a>
     </p>
   )
 }
 
 export function Carga<T>({ de, children }:
   { de: { datos?: T; error?: string }; children: (datos: T) => ReactNode }) {
-  if (de.error) return <p className="aviso" role="alert">{de.error} No sé cómo están tus equipos.</p>
-  if (!de.datos) return <p className="suave" role="status">Mirando…</p>
+  if (de.error) return <p className="aviso" role="alert">{de.error} {t('No sé cómo están tus equipos.')}</p>
+  if (!de.datos) return <p className="suave" role="status">{t('Mirando…')}</p>
   return <>{children(de.datos)}</>
 }
 
 export const fecha = (iso: string | null) =>
-  iso ? iso.slice(0, 10).split('-').reverse().join('/') : 'sin dato'
-export const equipos = (n: number) => `${n} ${n === 1 ? 'equipo' : 'equipos'}`
+  iso ? iso.slice(0, 10).split('-').reverse().join('/') : t('sin dato')
+export const equipos = (n: number) => n === 1 ? t('1 equipo') : t('{n} equipos', { n })
 
 /** Campo de clave con botón para verla mientras se escribe. */
 export function Clave({ etiqueta, valor, alEscribir, nueva = false }: {
@@ -108,7 +109,7 @@ export function Clave({ etiqueta, valor, alEscribir, nueva = false }: {
     <label>{etiqueta}
       <span className="con-ojo">
         <input type={visible ? 'text' : 'password'} autoComplete={nueva ? 'new-password' : 'current-password'} required minLength={nueva ? 12 : undefined} maxLength={128} value={valor} onChange={(e) => alEscribir(e.target.value)} />
-        <button type="button" className="enlace" aria-pressed={visible} onClick={() => mostrar(!visible)}>{visible ? 'Ocultar' : 'Ver'}</button>
+        <button type="button" className="enlace" aria-pressed={visible} onClick={() => mostrar(!visible)}>{visible ? t('Ocultar') : t('Ver')}</button>
       </span>
     </label>
   )
@@ -116,7 +117,7 @@ export function Clave({ etiqueta, valor, alEscribir, nueva = false }: {
 
 export function CampoCodigo({ valor, alEscribir }: { valor: string; alEscribir: (v: string) => void }) {
   return (
-    <label>Código que te llegó por correo
+    <label>{t('Código que te llegó por correo')}
       <input inputMode="numeric" autoComplete="one-time-code" required autoFocus pattern="[0-9]{6}" maxLength={6} value={valor} onChange={(e) => alEscribir(e.target.value)} />
     </label>
   )

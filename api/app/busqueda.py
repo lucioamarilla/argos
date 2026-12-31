@@ -5,6 +5,7 @@ from sqlalchemy import Connection, bindparam, text
 
 from app.evaluacion import VIGENCIA_FUENTE, Datos, Regla
 from app.lectores import es_cve
+from app.idioma import tr
 
 
 def cargar_datos(central: Connection, productos: set[str]) -> Datos:
@@ -32,7 +33,7 @@ def buscar(central: Connection, usuarios: Connection, empresa_id, cve: str) -> d
     """
     cve = (cve or "").strip().upper()
     if not es_cve(cve):
-        raise ValueError("No es un identificador CVE válido")
+        raise ValueError(tr("No es un identificador CVE válido"))
     ahora = datetime.now(timezone.utc)
     guardada = central.execute(text(
         "SELECT encontrada, datos, consultada FROM consultas_cve WHERE cve_id = :c AND vence > :a"
@@ -63,7 +64,7 @@ def buscar(central: Connection, usuarios: Connection, empresa_id, cve: str) -> d
 
     if _encolar(usuarios, empresa_id, cve, ahora):
         return {"estado": "buscando", "cve": cve}
-    return {"estado": "no_lo_se", "cve": cve, "motivo": "No se pudo consultar la fuente"}
+    return {"estado": "no_lo_se", "cve": cve, "motivo": tr("No se pudo consultar la fuente")}
 
 
 MAX_PENDIENTES = 20

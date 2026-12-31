@@ -14,6 +14,7 @@ from sqlalchemy import Connection, text
 from app import versiones
 from app.evaluacion import ALERTA, DESACTUALIZADO, NO_SE, SIN_FALLAS, VIGENCIA_FUENTE
 from app.soporte import SIN_SOPORTE, soporte
+from app.idioma import N_, tr
 
 _REVISION = re.compile(r"10\.0\.(\d{5})\.(\d{1,6})")
 # Paquetes fuente que son un kernel. linux-firmware o linux-base no lo son.
@@ -59,7 +60,7 @@ class Hallazgo:
 @dataclass
 class Sistema:
     estado: str = NO_SE
-    nombre: str = "Sistema sin dato"
+    nombre: str = N_("Sistema sin dato")
     familia: str | None = None               # windows o linux
     ecosistemas: tuple = ()                  # ("ubuntu:24.04",) o (producto, compilación)
     fallas: dict[str, Hallazgo] = field(default_factory=dict)
@@ -120,7 +121,7 @@ def _agrupar(maquina: Maquina, es_rpm: bool) -> tuple[dict, set, list]:
         else:
             elegidas[nombre] = mayor
     if kernels and not corriendo:
-        motivos.append("No se sabe qué kernel está en uso")
+        motivos.append(tr("No se sabe qué kernel está en uso"))
     return elegidas, pendientes, motivos
 
 
@@ -158,7 +159,7 @@ def _evaluar_linux(res: Sistema, maquina: Maquina, distro: str, avisos: dict, ca
             if anterior is None or (anterior.corrige is None and corregida):
                 res.fallas[cve] = Hallazgo(cve, paquete, version, corregida)
     if ilegibles:
-        res.motivos.append(f"{ilegibles} avisos con versiones que no se pueden comparar")
+        res.motivos.append(tr("{n} avisos con versiones que no se pueden comparar", n=ilegibles))
 
 
 def _cargar_avisos(central: Connection, maquinas) -> dict:
@@ -180,7 +181,7 @@ def _cargar_avisos(central: Connection, maquinas) -> dict:
 def _ubicar(maquina: Maquina) -> Sistema:
     """Qué sistema es y contra qué se compara. Sin datos, queda el motivo."""
     sistema, version = _limpio(maquina.sistema), (maquina.version or "").strip()
-    res = Sistema(nombre=f"{NOMBRES.get(sistema, maquina.sistema or 'Sistema sin dato')} {version}".strip())
+    res = Sistema(nombre=f"{NOMBRES.get(sistema, maquina.sistema or tr('Sistema sin dato'))} {version}".strip())
     if sistema.startswith("windows"):
         res.familia = "windows"
         m = _REVISION.fullmatch((maquina.compilacion or "").strip())
@@ -188,14 +189,14 @@ def _ubicar(maquina: Maquina) -> Sistema:
             producto = "windows server" if sistema == "windows server" else "windows"
             res.ecosistemas = (producto, int(m[1]), int(m[2]))
         else:
-            res.motivos.append("El inventario no trae el número de revisión de Windows")
+            res.motivos.append(tr("El inventario no trae el número de revisión de Windows"))
         return res
     res.familia = "linux"
     mayor = version[:5] if sistema == "ubuntu" else version.split(".")[0]
     if mayor not in _DISTROS.get(sistema, ()):
-        res.motivos.append(f"No hay avisos cargados para {res.nombre}")
+        res.motivos.append(tr("No hay avisos cargados para {nombre}", nombre=res.nombre))
     elif not maquina.paquetes:
-        res.motivos.append("El inventario no trae los paquetes del sistema")
+        res.motivos.append(tr("El inventario no trae los paquetes del sistema"))
     else:
         res.ecosistemas = ((f"rhel:{version}", f"rhel:{mayor}") if sistema == "rhel" and version != mayor
                            else (f"{sistema}:{mayor}",))
@@ -227,32 +228,31 @@ def evaluar_sistemas(central: Connection, maquinas: list[Maquina],
             filas = parches[producto, compilacion]
             res.evaluado = bool(filas)
             if not filas:
-                res.motivos.append(f"No hay parches cargados para la compilación {compilacion}")
+                res.motivos.append(tr("No hay parches cargados para la compilación {c}", c=compilacion))
                 continue
             res.fallas = {
                 cve: Hallazgo(cve, None, maquina.compilacion, f"10.0.{compilacion}.{fija}")
                 for cve, fija, _ in filas if revision < fija}
             ultima: date | None = max((f[2] for f in filas if f[2]), default=None)
             if ultima and ahora.date() - ultima > ANTIGUEDAD_WINDOWS:
-                impedimentos.append(f"Microsoft no publica parches para esta compilación desde {ultima}")
+                impedimentos.append(tr("Microsoft no publica parches para esta compilación desde {ultima}", ultima=ultima))
         else:
             fuente = {"ubuntu": "ubuntu", "debian": "debian", "rhel": "redhat"}[sistema]
             res.evaluado = any(e in res.ecosistemas for e, _ in avisos)
             if not res.evaluado:
-                res.motivos.append(f"No hay avisos cargados para {res.nombre}")
+                res.motivos.append(tr("No hay avisos cargados para {nombre}", nombre=res.nombre))
                 continue
             _evaluar_linux(res, maquina, sistema, avisos, cache)
             if sistema == "rhel":
-                impedimentos.append("Red Hat solo publica acá lo ya corregido: las fallas sin "
-                                    "corrección no se conocen")
-            if "No se sabe qué kernel está en uso" in res.motivos:
+                impedimentos.append(tr("Red Hat solo publica acá lo ya corregido: las fallas sin corrección no se conocen"))
+            if tr("No se sabe qué kernel está en uso") in res.motivos:
                 impedimentos.append("")
 
         t = fuentes.get(fuente)
         if t is None or ahora - t > VIGENCIA_FUENTE:
-            impedimentos.append(f"Fuente sin actualizar: {fuente}")
+            impedimentos.append(tr("Fuente sin actualizar: {fuente}", fuente=fuente))
         if soporte(sistema, maquina.version, ahora.date())[0] == SIN_SOPORTE:
-            impedimentos.append("Sistema sin soporte: puede haber fallas sin publicar")
+            impedimentos.append(tr("Sistema sin soporte: puede haber fallas sin publicar"))
         res.confiable = not impedimentos
         res.motivos += [i for i in impedimentos if i]
 
