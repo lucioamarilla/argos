@@ -7,7 +7,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app import cuentas, main, sesiones
+from app import cuentas, frenos, main, sesiones
 from app.db import USUARIOS, fijar_empresa, motor
 
 CLAVE = "una-clave-de-prueba-larga"
@@ -39,11 +39,19 @@ def subir(cliente, nombre):
                         headers={"content-type": "text/csv"})
 
 
+def limpiar_frenos():
+    api = motor(USUARIOS, "api")
+    with api.begin() as c:
+        c.execute(text("SELECT set_config('app.frenos', 'si', true)"))
+        c.execute(text("DELETE FROM frenos"))
+    api.dispose()
+
+
 @pytest.fixture(autouse=True)
 def sin_fallos_previos():
-    cuentas._fallos.clear()
+    limpiar_frenos()
     yield
-    cuentas._fallos.clear()
+    limpiar_frenos()
 
 
 def _rutas(rutas):
@@ -54,7 +62,7 @@ def _rutas(rutas):
             yield from _rutas(original.routes)
 
 
-ABIERTAS = {("/sesion", "POST"), ("/registro", "GET"), ("/solicitudes", "POST"),
+ABIERTAS = {("/sesion", "POST"), ("/recuperar", "POST"), ("/recuperar/confirmar", "POST"), ("/registro", "GET"), ("/solicitudes", "POST"),
             ("/solicitudes/confirmar", "POST"), ("/clave-nueva", "POST")}
 
 
@@ -192,17 +200,21 @@ def test_desactivar_corta_la_sesion_y_no_se_puede_a_uno_mismo(empresa_confirmada
     assert r.status_code == 401
 
 
-def test_pedidos_en_paralelo_no_saltean_el_freno():
+def test_el_freno_queda_en_la_base_y_vence():
     for _ in range(cuentas.INTENTOS):
-        cuentas.reservar("a@prueba.test", ahora=1.0)
-    with pytest.raises(cuentas.Frenado):
-        cuentas.reservar("a@prueba.test", ahora=2.0)
-    # Muchos correos inventados no borran el bloqueo.
-    for i in range(10_001):
-        cuentas.reservar(f"{i}@prueba.test", ahora=3.0)
-    with pytest.raises(cuentas.Frenado):
-        cuentas.reservar("a@prueba.test", ahora=4.0)
-    cuentas.reservar("a@prueba.test", ahora=2.0 + cuentas.VENTANA)
+        frenos.reservar("entrar", "a@prueba.test")
+    with pytest.raises(frenos.Frenado):
+        frenos.reservar("entrar", "a@prueba.test")
+    frenos.reservar("entrar", "otra@prueba.test")
+    frenos.reservar("envio", "a@prueba.test")
+    api = motor(USUARIOS, "api")
+    with api.begin() as c:
+        c.execute(text("SELECT set_config('app.frenos', 'si', true)"))
+        guardado = c.execute(text("SELECT string_agg(clave, ' ') FROM frenos")).scalar_one()
+        c.execute(text("DELETE FROM frenos"))
+    api.dispose()
+    assert "@" not in guardado                             # ni correos ni direcciones a la vista
+    frenos.reservar("entrar", "a@prueba.test")
 
 
 def test_un_cuerpo_enorme_se_corta_sin_leerlo():

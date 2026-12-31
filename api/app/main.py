@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-import secrets
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -18,7 +17,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import carga, consultas, historial, reportes, sesiones, solicitudes
+from app import actividad, carga, codigos, consultas, historial, reportes, sesiones, solicitudes
 from app.cuerpo import TopeDeCuerpo
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
@@ -29,7 +28,7 @@ from app.sesiones import Sesion, actual, administrador
 app = FastAPI(title="Argos", docs_url=None, redoc_url=None, openapi_url=None)
 log = logging.getLogger("argos")
 app.add_middleware(
-    SessionMiddleware, secret_key=os.environ.get("ARGOS_SECRETO") or secrets.token_urlsafe(48),
+    SessionMiddleware, secret_key=codigos.SECRETO,
     session_cookie="argos", max_age=12 * 3600, same_site="strict",
     https_only=os.environ.get("ARGOS_COOKIE_SEGURA") == "1")
 app.add_middleware(TopeDeCuerpo)
@@ -88,7 +87,7 @@ api = APIRouter(dependencies=[Depends(actual)])
 _LECTORES = {"text/csv": carga.leer_csv, "application/json": carga.leer_json}
 
 
-def _cargar(empresa_id: uuid.UUID, leer, contenido: bytes, solo_revisar: bool) -> dict:
+def _cargar(empresa_id: uuid.UUID, quien: str, leer, contenido: bytes, solo_revisar: bool) -> dict:
     try:
         lectura = leer(contenido)
     except carga.ArchivoInvalido as error:
@@ -98,6 +97,9 @@ def _cargar(empresa_id: uuid.UUID, leer, contenido: bytes, solo_revisar: bool) -
             if solo_revisar:
                 return carga.revisar(usuarios, lectura)
             resultado = carga.guardar(usuarios, empresa_id, lectura)
+            actividad.anotar(usuarios, empresa_id, quien, "Cargó equipos",
+                             f"{resultado['equipos_creados']} nuevos, "
+                             f"{resultado['equipos_actualizados']} actualizados")
             historial.registrar(central, usuarios, empresa_id)
             return resultado
     except carga.ArchivoInvalido as error:
@@ -119,7 +121,7 @@ async def cargar(pedido: Request, revisar: bool = False,
         contenido += parte
         if len(contenido) > carga.MAX_BYTES:
             raise HTTPException(413, "El archivo supera los 5 MB")
-    return await run_in_threadpool(_cargar, sesion.empresa_id, leer, bytes(contenido), revisar)
+    return await run_in_threadpool(_cargar, sesion.empresa_id, sesion.correo, leer, bytes(contenido), revisar)
 
 
 @api.get("/fuentes")
@@ -142,6 +144,7 @@ def actualizar_fuentes(sesion: Sesion = Depends(administrador)):
             "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, 'ACTUALIZAR') "
             "ON CONFLICT (empresa_id, cve_id) WHERE estado = 'pendiente' DO NOTHING"
         ), {"e": sesion.empresa_id})
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Pidió actualizar las fuentes")
     return {"pedido": True}
 
 
@@ -161,6 +164,47 @@ def programa(programa_id: uuid.UUID, sesion: Sesion = Depends(actual)):
 def equipo(equipo_id: uuid.UUID, sesion: Sesion = Depends(actual)):
     with de_empresa(sesion.empresa_id) as (central, usuarios):
         return _o_404(consultas.estado_equipo(central, usuarios, equipo_id), "el equipo")
+
+
+class NombreDeEquipo(BaseModel):
+    nombre: str = Field(max_length=128)
+
+
+@api.patch("/equipos/{equipo_id}")
+def renombrar_equipo(equipo_id: uuid.UUID, datos: NombreDeEquipo,
+                     sesion: Sesion = Depends(administrador)):
+    """El nombre elegido se respeta aunque el próximo inventario traiga otro."""
+    nombre = datos.nombre.strip()
+    if not nombre or not nombre.isprintable():
+        raise HTTPException(422, "Falta el nombre o no es válido")
+    with de_empresa(sesion.empresa_id) as (central, usuarios):
+        anterior = usuarios.execute(text(
+            "SELECT nombre FROM equipos WHERE equipo_id = :i FOR UPDATE"), {"i": equipo_id}).scalar()
+        _o_404(None if anterior is None else {}, "el equipo")
+        usuarios.execute(text(
+            "UPDATE equipos SET nombre = :n, renombrado = true WHERE equipo_id = :i"),
+            {"n": nombre, "i": equipo_id})
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Renombró un equipo",
+                         f"{anterior} → {nombre}")
+        historial.registrar(central, usuarios, sesion.empresa_id)
+    return {"nombre": nombre}
+
+
+@api.delete("/equipos/{equipo_id}", status_code=204)
+def borrar_equipo(equipo_id: uuid.UUID, sesion: Sesion = Depends(administrador)):
+    """Borra el equipo y su inventario. Los reportes ya guardados no cambian."""
+    with de_empresa(sesion.empresa_id) as (central, usuarios):
+        nombre = usuarios.execute(text(
+            "DELETE FROM equipos WHERE equipo_id = :i RETURNING nombre"), {"i": equipo_id}).scalar()
+        _o_404(None if nombre is None else {}, "el equipo")
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Borró un equipo", nombre)
+        historial.registrar(central, usuarios, sesion.empresa_id)
+
+
+@api.get("/actividad")
+def ver_actividad(sesion: Sesion = Depends(administrador)):
+    with de_empresa(sesion.empresa_id) as (_, usuarios):
+        return actividad.ver(usuarios)
 
 
 @api.get("/grupos")

@@ -131,3 +131,6 @@ dd { margin: 0; }
 .quien { display: flex; flex-direction: column; text-align: right; font-size: 13px; }
 .quien small, .quien a { color: var(--suave); }
 button.enlace { background: none; border: 0; padding: 0; color: var(--acento); font: inherit; text-decoration: underline; cursor: pointer; }
+
+.con-ojo { display: flex; align-items: center; gap: 10px; }
+.con-ojo input { flex: 1; min-width: 0; }

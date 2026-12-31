@@ -130,6 +130,16 @@ docker compose --profile correo up -d --wait
 
 Los correos se ven en <http://127.0.0.1:8025>.
 
+## Claves y códigos
+
+Con el correo configurado, Argos pide un código de 6 dígitos (10 minutos, un solo uso) al entrar desde
+un navegador nuevo, al recuperar o cambiar la clave y al cambiar el correo. Sin correo configurado no
+pide códigos, y «Olvidé mi contraseña» y el cambio de correo no están disponibles.
+
+El navegador queda recordado 90 días. Sin `ARGOS_SECRETO` en `.env`, cada reinicio lo olvida.
+
+El administrador puede renombrar y borrar equipos, y en «Usuarios» ve quién hizo qué.
+
 ## Formato CSV
 
 UTF-8, separado por `;`, una fila por programa instalado:
@@ -249,8 +259,9 @@ Dentro de `api/app/`:
   misma dirección hasta que se configure.
 - Cualquiera que sepa tu correo puede bloquearte 15 minutos fallando la clave a propósito.
 - Un administrador puede enterarse de que un correo ya tiene cuenta en otra empresa.
-- Los reportes guardados no tienen tope ni se pueden borrar desde la interfaz, y no hay forma de
-  borrar un equipo.
+- Los reportes guardados no tienen tope ni se pueden borrar desde la interfaz. Borrar el último equipo
+  de un grupo deja el grupo vacío.
+- Con el correo configurado, si el proveedor falla nadie puede entrar desde un navegador nuevo.
 
 ## Antes de usarlo en serio
 

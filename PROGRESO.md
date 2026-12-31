@@ -21,6 +21,16 @@ Se frena al final de cada etapa.
 - Falta: cuenta de envío real (usuario) para que los códigos lleguen a casillas de verdad.
 - Para el hosting: detrás de Caddy hay que leer la IP real, o el tope por IP es uno solo para todos.
 
+## Etapa 13: claves, códigos y equipos (terminada, falta que la apruebes)
+- Código por correo: navegador nuevo, clave olvidada, cambio de clave y de correo (`app/codigos.py`).
+  Sin correo configurado no se piden. Navegador recordado 90 días en una cookie firmada.
+- Botón «Ver» en las claves. Freno de intentos en la base (`app/frenos.py`, claves resumidas).
+- Renombrar y borrar equipos (solo administrador); el inventario no pisa el nombre elegido.
+- Registro de actividad en «Usuarios»: la API puede agregar y leer, no modificar ni borrar.
+- `frenos` tiene `empresa_id` en cero y RLS propio: se frena antes de saber la empresa.
+- Las cuentas de lectura siguen con clave provisoria (los enlaces del plan se descartaron).
+- 218 tests; recorrido en Chrome sin ventana en una instalación aparte. Migración 0010.
+
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
 el archivo es el cuerpo, `Content-Type: text/csv` o `application/json`).

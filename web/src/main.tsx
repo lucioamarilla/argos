@@ -5,7 +5,7 @@ import '@fontsource/inter/400.css'
 import '@fontsource/inter/600.css'
 import '@fontsource/jetbrains-mono/400.css'
 import './estilos.css'
-import { CambiarClave, CrearCuenta, Entrar } from './acceso'
+import { CambiarClave, CambiarCorreo, CrearCuenta, Entrar, Olvide } from './acceso'
 import { pedir, type Sesion } from './api'
 import { Cargar } from './cargar'
 import { Logo } from './comunes'
@@ -48,7 +48,7 @@ function App() {
   }
 
   if (sesion === undefined) return <main><p className="suave" role="status">Mirando…</p></main>
-  if (sesion === null) return <main>{pagina === 'registro' ? <CrearCuenta alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : <Entrar alEntrar={fijar} />}</main>
+  if (sesion === null) return <main>{pagina === 'registro' ? <CrearCuenta alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : pagina === 'olvide' ? <Olvide alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : <Entrar alEntrar={fijar} />}</main>
 
   const admin = sesion.rol === 'administrador'
   const seccion = pagina === 'pc' ? 'grupos' : pagina
@@ -63,7 +63,7 @@ function App() {
     if (pagina === 'reportes') return <Reportes key={detalle} grupo={detalle} />
     if (pagina === 'cargar' && admin) return <Cargar empresa={sesion!.empresa} />
     if (pagina === 'usuarios' && admin) return <Usuarios />
-    if (pagina === 'clave') return <CambiarClave provisoria={false} alCambiar={fijar} />
+    if (pagina === 'clave') return <><CambiarClave provisoria={false} alCambiar={fijar} /><CambiarCorreo actual={sesion!.correo} alCambiar={fijar} /></>
     if (pagina === 'cve') return <Cve cve={detalle} />
     if (pagina === 'fuentes') return <Fuentes puedeActualizar={admin} />
     return <Inicio puedeCargar={admin} />

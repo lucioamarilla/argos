@@ -7,8 +7,6 @@ import getpass
 import re
 import secrets
 import sys
-import threading
-import time
 import uuid
 
 from argon2 import PasswordHasher
@@ -16,29 +14,20 @@ from argon2.exceptions import Argon2Error, InvalidHashError
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
-from app import empresas
+from app import empresas, frenos
+from app.frenos import INTENTOS, VENTANA, Frenado   # noqa: F401 (los usan las rutas y las pruebas)
 from app.db import USUARIOS, fijar_empresa, motor
 
 ROLES = ("administrador", "lectura")
 LARGO_MINIMO, LARGO_MAXIMO = 12, 128
-INTENTOS, VENTANA = 5, 15 * 60
 _CORREO = re.compile(r"[^@\s]{1,64}@[^@\s]{1,190}")
 _hasher = PasswordHasher()
 # Para que probar un correo que no existe tarde lo mismo que uno que existe.
 _SIN_CUENTA = _hasher.hash(secrets.token_urlsafe(32))
-# En memoria: hay un solo proceso de API. Se borra al reiniciarlo.
-_fallos: dict[str, list[float]] = {}
 
 
 class Invalido(ValueError):
     pass
-
-
-class Frenado(Exception):
-    """Demasiados intentos seguidos para ese correo."""
-
-
-_candado = threading.Lock()
 
 
 def normalizar(correo: str) -> str:
@@ -67,36 +56,18 @@ def coincide(guardada: str, clave: str) -> bool:
         return False
 
 
-def reservar(correo: str, ahora: float | None = None, almacen: dict | None = None) -> None:
-    """Anota el intento antes de verificar la clave: pedidos en paralelo no se saltean el tope."""
-    ahora = time.monotonic() if ahora is None else ahora
-    almacen = _fallos if almacen is None else almacen
-    with _candado:
-        recientes = [t for t in almacen.get(correo, ()) if ahora - t < VENTANA]
-        if len(recientes) >= INTENTOS:
-            raise Frenado
-        if len(almacen) >= 10_000 and correo not in almacen:
-            # Se descartan los vencidos y los que no llegaron al tope; un bloqueo no se borra.
-            for otro, veces in list(almacen.items()):
-                if len(veces) < INTENTOS or ahora - veces[-1] >= VENTANA:
-                    del almacen[otro]
-        almacen[correo] = [*recientes, ahora]
-
-
 def entrar(usuarios: Connection, correo: str, clave: str):
     """La cuenta si el correo y la clave son correctos, o None. Levanta Frenado."""
-    reservar(correo)
+    frenos.reservar("entrar", correo)
     usuarios.execute(text("SELECT set_config('app.correo', :c, true)"), {"c": correo})
     cuenta = usuarios.execute(text(
-        "SELECT cuenta_id, empresa_id, clave, activa, version FROM cuentas WHERE correo = :c"
+        "SELECT cuenta_id, empresa_id, clave, activa, version, rol FROM cuentas WHERE correo = :c"
     ), {"c": correo}).first()
     bien = coincide(cuenta.clave if cuenta else _SIN_CUENTA, clave)
     if not (bien and cuenta and cuenta.activa):
         return None
-    _fallos.pop(correo, None)
+    frenos.liberar("entrar", correo)
     fijar_empresa(usuarios, cuenta.empresa_id)
-    usuarios.execute(text("UPDATE cuentas SET ultimo_acceso = now() WHERE cuenta_id = :i"),
-                     {"i": cuenta.cuenta_id})
     return cuenta
 
 

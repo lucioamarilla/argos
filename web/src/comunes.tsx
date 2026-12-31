@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ESTADOS, type Estado, type Fuente, type PorEstado } from './api'
 
@@ -97,3 +98,26 @@ export function Carga<T>({ de, children }:
 export const fecha = (iso: string | null) =>
   iso ? iso.slice(0, 10).split('-').reverse().join('/') : 'sin dato'
 export const equipos = (n: number) => `${n} ${n === 1 ? 'equipo' : 'equipos'}`
+
+/** Campo de clave con botón para verla mientras se escribe. */
+export function Clave({ etiqueta, valor, alEscribir, nueva = false }: {
+  etiqueta: string; valor: string; alEscribir: (v: string) => void; nueva?: boolean
+}) {
+  const [visible, mostrar] = useState(false)
+  return (
+    <label>{etiqueta}
+      <span className="con-ojo">
+        <input type={visible ? 'text' : 'password'} autoComplete={nueva ? 'new-password' : 'current-password'} required minLength={nueva ? 12 : undefined} maxLength={128} value={valor} onChange={(e) => alEscribir(e.target.value)} />
+        <button type="button" className="enlace" aria-pressed={visible} onClick={() => mostrar(!visible)}>{visible ? 'Ocultar' : 'Ver'}</button>
+      </span>
+    </label>
+  )
+}
+
+export function CampoCodigo({ valor, alEscribir }: { valor: string; alEscribir: (v: string) => void }) {
+  return (
+    <label>Código que te llegó por correo
+      <input inputMode="numeric" autoComplete="one-time-code" required autoFocus pattern="[0-9]{6}" maxLength={6} value={valor} onChange={(e) => alEscribir(e.target.value)} />
+    </label>
+  )
+}

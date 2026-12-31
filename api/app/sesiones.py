@@ -4,20 +4,23 @@ La sesión es la cookie firmada de Starlette (HttpOnly, SameSite=Strict). En cad
 vuelve a mirar la cuenta: desactivarla, cambiarle la clave o salir invalida la cookie.
 La empresa sale siempre de acá, nunca de un dato del navegador.
 """
+import logging
 import secrets
 import uuid
 from dataclasses import dataclass
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
-from app import cuentas
+from app import actividad, codigos, correo, cuentas, frenos
 from app.db import USUARIOS, fijar_empresa
 
 router = APIRouter()
 _FRENADO = "Demasiados intentos. Probá de nuevo en 15 minutos."
 _LIBRES_CON_CLAVE_PROVISORIA = ("/sesion", "/sesion/clave")
+log = logging.getLogger("argos")
 
 
 @dataclass
@@ -80,26 +83,122 @@ def quien(sesion: Sesion, pedido: Request) -> dict:
             "csrf": pedido.session["csrf"]}
 
 
-class Entrada(BaseModel):
-    correo: str = Field(max_length=256)
-    clave: str = Field(max_length=cuentas.LARGO_MAXIMO)
-
-
-@router.post("/sesion")
-def entrar(entrada: Entrada, pedido: Request):
+def _solo_json(pedido: Request) -> None:
     # Exigir JSON impide que otra página mande el formulario sin permiso del navegador.
     if pedido.headers.get("content-type", "").split(";")[0].strip() != "application/json":
         raise HTTPException(415, "Content-Type tiene que ser application/json")
-    correo = entrada.correo.strip().lower()
+
+
+class Entrada(BaseModel):
+    correo: str = Field(max_length=256)
+    clave: str = Field(max_length=cuentas.LARGO_MAXIMO)
+    codigo: str = Field(default="", max_length=12)
+
+
+def _clave_guardada(usuarios, cuenta_id) -> str:
+    return usuarios.execute(text("SELECT clave FROM cuentas WHERE cuenta_id = :i"),
+                            {"i": cuenta_id}).scalar_one()
+
+
+def _ingresar(pedido: Request, respuesta: Response, empresa_id, cuenta_id, version: int) -> dict:
+    """Abre la sesión y recuerda el navegador."""
+    with _transaccion() as usuarios:
+        fijar_empresa(usuarios, empresa_id)
+        usuarios.execute(text("UPDATE cuentas SET ultimo_acceso = now() WHERE cuenta_id = :i"),
+                         {"i": cuenta_id})
+        codigos.confiar(respuesta, cuenta_id, _clave_guardada(usuarios, cuenta_id))
+    abrir(pedido, cuenta_id, empresa_id, version)
+    return quien(actual_sin_comprobante(pedido), pedido)
+
+
+@router.post("/sesion", dependencies=[Depends(_solo_json)])
+def entrar(entrada: Entrada, pedido: Request, respuesta: Response):
+    """Desde un navegador nuevo pide además un código, si hay correo configurado."""
+    direccion = entrada.correo.strip().lower()
     try:
         with _transaccion() as usuarios:
-            cuenta = cuentas.entrar(usuarios, correo, entrada.clave)
+            cuenta = cuentas.entrar(usuarios, direccion, entrada.clave)
     except cuentas.Frenado:
         raise HTTPException(429, _FRENADO) from None
     if cuenta is None:
         raise HTTPException(401, "El correo o la clave no son correctos")
-    abrir(pedido, cuenta.cuenta_id, cuenta.empresa_id, cuenta.version)
-    return quien(actual_sin_comprobante(pedido), pedido)
+    if correo.configurado() and not codigos.es_confiable(pedido, cuenta.cuenta_id, cuenta.clave):
+        if not entrada.codigo:
+            with _transaccion() as usuarios:
+                fijar_empresa(usuarios, cuenta.empresa_id)
+                codigos.emitir(usuarios, cuenta.empresa_id, cuenta.cuenta_id, "entrar", direccion)
+            return {"codigo_requerido": True}
+        codigos.verificar(cuenta.empresa_id, cuenta.cuenta_id, "entrar", entrada.codigo)
+    return _ingresar(pedido, respuesta, cuenta.empresa_id, cuenta.cuenta_id, cuenta.version)
+
+
+class Olvido(BaseModel):
+    correo: str = Field(max_length=256)
+
+
+def _buscar(usuarios, direccion: str):
+    usuarios.execute(text("SELECT set_config('app.correo', :c, true)"), {"c": direccion})
+    cuenta = usuarios.execute(text(
+        "SELECT cuenta_id, empresa_id FROM cuentas WHERE correo = :c AND activa"),
+        {"c": direccion}).first()
+    if cuenta:
+        fijar_empresa(usuarios, cuenta.empresa_id)
+    return cuenta
+
+
+def _mandar_recuperacion(direccion: str) -> None:
+    try:
+        with _transaccion() as usuarios:
+            if cuenta := _buscar(usuarios, direccion):
+                codigos.emitir(usuarios, cuenta.empresa_id, cuenta.cuenta_id, "recuperar", direccion)
+    except HTTPException as error:
+        log.warning("No se mandó un código de recuperación: %s", error.detail)
+
+
+def _con_correo(pedido: Request) -> None:
+    _solo_json(pedido)
+    if not correo.configurado():
+        raise HTTPException(503, "No disponible: falta configurar el correo. "
+                                 "Pedile al administrador que restablezca tu clave.")
+
+
+@router.post("/recuperar", status_code=202, dependencies=[Depends(_con_correo)])
+def olvide(datos: Olvido, pedido: Request, despues: BackgroundTasks):
+    """Responde igual, y en el mismo tiempo, exista o no la cuenta."""
+    direccion = datos.correo.strip().lower()
+    try:
+        frenos.reservar("recuperar-ip", pedido.client.host if pedido.client else "?")
+        frenos.reservar("recuperar-correo", direccion)
+    except frenos.Frenado:
+        raise HTTPException(429, _FRENADO) from None
+    despues.add_task(_mandar_recuperacion, direccion)
+    return {"enviado": True}
+
+
+class Recuperacion(BaseModel):
+    correo: str = Field(max_length=256)
+    codigo: str = Field(max_length=12)
+    nueva: str = Field(max_length=cuentas.LARGO_MAXIMO)
+
+
+@router.post("/recuperar/confirmar", dependencies=[Depends(_con_correo)])
+def recuperar(datos: Recuperacion, pedido: Request, respuesta: Response):
+    direccion = datos.correo.strip().lower()
+    try:
+        cuentas.validar_clave(datos.nueva)   # antes de gastar el código
+    except cuentas.Invalido as error:
+        raise HTTPException(422, str(error)) from None
+    with _transaccion() as usuarios:
+        cuenta = _buscar(usuarios, direccion)
+    if cuenta is None:
+        raise HTTPException(422, "El código no es correcto o venció.")
+    codigos.verificar(cuenta.empresa_id, cuenta.cuenta_id, "recuperar", datos.codigo)
+    with _transaccion() as usuarios:
+        fijar_empresa(usuarios, cuenta.empresa_id)
+        version = cuentas.cambiar_clave(usuarios, cuenta.cuenta_id, datos.nueva)
+        actividad.anotar(usuarios, cuenta.empresa_id, direccion, "Recuperó su clave")
+    frenos.liberar("entrar", direccion)
+    return _ingresar(pedido, respuesta, cuenta.empresa_id, cuenta.cuenta_id, version)
 
 
 def actual_sin_comprobante(pedido: Request) -> Sesion:
@@ -126,26 +225,95 @@ def salir(pedido: Request, sesion: Sesion = Depends(actual)):
 class Claves(BaseModel):
     actual: str = Field(max_length=cuentas.LARGO_MAXIMO)
     nueva: str = Field(max_length=cuentas.LARGO_MAXIMO)
+    codigo: str = Field(default="", max_length=12)
+
+
+def _comprobar_clave(sesion: Sesion, clave: str) -> None:
+    try:
+        with _transaccion() as usuarios:
+            cuenta = cuentas.entrar(usuarios, sesion.correo, clave)
+    except cuentas.Frenado:
+        raise HTTPException(429, _FRENADO) from None
+    if cuenta is None:
+        raise HTTPException(422, "La clave actual no es correcta")
 
 
 @router.put("/sesion/clave")
-def cambiar_mi_clave(claves: Claves, pedido: Request, sesion: Sesion = Depends(actual)):
+def cambiar_mi_clave(claves: Claves, pedido: Request, respuesta: Response,
+                     sesion: Sesion = Depends(actual)):
+    _comprobar_clave(sesion, claves.actual)
+    if claves.nueva == claves.actual:
+        raise HTTPException(422, "La clave nueva tiene que ser distinta")
+    try:
+        cuentas.validar_clave(claves.nueva)
+    except cuentas.Invalido as error:
+        raise HTTPException(422, str(error)) from None
+    # Con clave provisoria ya se pidió un código al entrar: no se pide otro.
+    if correo.configurado() and not sesion.debe_cambiar:
+        if not claves.codigo:
+            with _transaccion() as usuarios:
+                fijar_empresa(usuarios, sesion.empresa_id)
+                codigos.emitir(usuarios, sesion.empresa_id, sesion.cuenta_id, "clave", sesion.correo)
+            return {"codigo_requerido": True}
+        codigos.verificar(sesion.empresa_id, sesion.cuenta_id, "clave", claves.codigo)
     with _transaccion() as usuarios:
-        try:
-            cuenta = cuentas.entrar(usuarios, sesion.correo, claves.actual)
-        except cuentas.Frenado:
-            raise HTTPException(429, _FRENADO) from None
-        if cuenta is None:
-            raise HTTPException(422, "La clave actual no es correcta")
-        if claves.nueva == claves.actual:
-            raise HTTPException(422, "La clave nueva tiene que ser distinta")
-        try:
-            version = cuentas.cambiar_clave(usuarios, sesion.cuenta_id, claves.nueva)
-        except cuentas.Invalido as error:
-            raise HTTPException(422, str(error)) from None
-    abrir(pedido, sesion.cuenta_id, sesion.empresa_id, version)
+        fijar_empresa(usuarios, sesion.empresa_id)
+        version = cuentas.cambiar_clave(usuarios, sesion.cuenta_id, claves.nueva)
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Cambió su clave")
     sesion.debe_cambiar = False
-    return quien(sesion, pedido)
+    return _ingresar(pedido, respuesta, sesion.empresa_id, sesion.cuenta_id, version)
+
+
+class CorreoNuevo(BaseModel):
+    correo: str = Field(max_length=256)
+    clave: str = Field(max_length=cuentas.LARGO_MAXIMO)
+
+
+@router.put("/sesion/correo")
+def pedir_cambio_de_correo(datos: CorreoNuevo, sesion: Sesion = Depends(actual)):
+    """El código va al correo nuevo: recién al confirmarlo se cambia."""
+    if not correo.configurado():
+        raise HTTPException(503, "No disponible: falta configurar el correo")
+    _comprobar_clave(sesion, datos.clave)
+    try:
+        nuevo = cuentas.normalizar(datos.correo)
+    except cuentas.Invalido as error:
+        raise HTTPException(422, str(error)) from None
+    if nuevo == sesion.correo:
+        raise HTTPException(422, "Ese ya es tu correo")
+    with _transaccion() as usuarios:
+        fijar_empresa(usuarios, sesion.empresa_id)
+        codigos.emitir(usuarios, sesion.empresa_id, sesion.cuenta_id, "correo", nuevo, dato=nuevo)
+    return {"codigo_requerido": True}
+
+
+class Confirmacion(BaseModel):
+    codigo: str = Field(max_length=12)
+
+
+@router.post("/sesion/correo/confirmar")
+def cambiar_de_correo(datos: Confirmacion, pedido: Request, respuesta: Response,
+                      despues: BackgroundTasks, sesion: Sesion = Depends(actual)):
+    nuevo = codigos.verificar(sesion.empresa_id, sesion.cuenta_id, "correo", datos.codigo)
+    try:
+        with _transaccion() as usuarios:
+            fijar_empresa(usuarios, sesion.empresa_id)
+            version = usuarios.execute(text(
+                "UPDATE cuentas SET correo = :c, version = version + 1 WHERE cuenta_id = :i "
+                "RETURNING version"), {"c": nuevo, "i": sesion.cuenta_id}).scalar_one()
+            actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Cambió su correo", nuevo)
+    except IntegrityError:
+        raise HTTPException(409, "Ya hay una cuenta con ese correo") from None
+    despues.add_task(_avisar, sesion.correo, nuevo)
+    return _ingresar(pedido, respuesta, sesion.empresa_id, sesion.cuenta_id, version)
+
+
+def _avisar(anterior: str, nuevo: str) -> None:
+    try:
+        correo.enviar(anterior, "Argos: cambiaron el correo de tu cuenta",
+                      f"Tu cuenta ahora usa {nuevo}. Si no fuiste vos, avisá al administrador.")
+    except correo.NoSePudo:
+        log.warning("No se pudo avisar un cambio de correo")
 
 
 @router.get("/usuarios")
@@ -173,6 +341,8 @@ def invitar(invitacion: Invitacion, sesion: Sesion = Depends(administrador)):
         try:
             cuentas.crear(usuarios, sesion.empresa_id, invitacion.correo, invitacion.nombre,
                           provisoria, "lectura", debe_cambiar=True)
+            actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, "Creó un usuario",
+                             cuentas.normalizar(invitacion.correo))
         except cuentas.Invalido as error:
             raise HTTPException(422, str(error)) from None
     return {"clave_provisoria": provisoria}
@@ -198,4 +368,9 @@ def cambiar(cuenta_id: uuid.UUID, cambio: Cambio, sesion: Sesion = Depends(admin
             raise HTTPException(404, "No existe la cuenta")
         if provisoria:
             cuentas.cambiar_clave(usuarios, cuenta_id, provisoria, debe_cambiar=True)
+        de_quien = usuarios.execute(text("SELECT correo FROM cuentas WHERE cuenta_id = :i"),
+                                    {"i": cuenta_id}).scalar_one()
+        que = ("Restableció una clave" if provisoria else
+               "Reactivó un usuario" if cambio.activa else "Desactivó un usuario")
+        actividad.anotar(usuarios, sesion.empresa_id, sesion.correo, que, de_quien)
     return {"clave_provisoria": provisoria}

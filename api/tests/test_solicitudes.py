@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from app import correo, cuentas, main, solicitudes
 from app.db import USUARIOS, fijar_empresa, motor
-from test_login import CLAVE, entrar, nueva_cuenta
+from test_login import CLAVE, entrar, limpiar_frenos, nueva_cuenta
 
 
 @pytest.fixture
@@ -17,8 +17,7 @@ def buzon(monkeypatch):
         monkeypatch.setenv(nombre, valor)
     enviados = []
     monkeypatch.setattr(correo, "enviar", lambda *m: enviados.append(m))
-    for almacen in (cuentas._fallos, solicitudes._por_ip, solicitudes._por_correo):
-        almacen.clear()
+    limpiar_frenos()
     yield enviados
     api = motor(USUARIOS, "api")
     with api.begin() as c:
@@ -34,7 +33,7 @@ def buzon(monkeypatch):
 
 
 def pedir(direccion, empresa=None):
-    solicitudes._por_ip.clear()
+    limpiar_frenos()
     return TestClient(main.app).post("/solicitudes", json={
         "nombre": "Ana", "correo": direccion, "empresa": empresa or f"Pedida {uuid.uuid4()}"})
 
@@ -75,7 +74,9 @@ def test_el_circuito_completo(buzon):
     assert alta.status_code == 200 and alta.json()["rol"] == "administrador"
     assert cliente.get("/resumen").json()["equipos_total"] == 0   # queda adentro
     assert elegir(token).status_code == 422                # ya se usó
-    assert entrar(direccion).get("/sesion").json()["empresa"] == alta.json()["empresa"]
+    # Con correo configurado, otro navegador pide código.
+    otro = TestClient(main.app).post("/sesion", json={"correo": direccion, "clave": CLAVE})
+    assert otro.json() == {"codigo_requerido": True}
 
 
 def test_codigo_malo_vencido_o_probado_muchas_veces(buzon):
@@ -131,7 +132,7 @@ def test_sin_correo_configurado_el_registro_esta_apagado(monkeypatch):
 
 def test_tope_de_pedidos_por_direccion_y_si_falla_el_correo_no_queda_nada(buzon, monkeypatch):
     cliente = TestClient(main.app)
-    solicitudes._por_ip.clear()
+    limpiar_frenos()
     respuestas = [cliente.post("/solicitudes", json={
         "nombre": "Ana", "correo": nueva(), "empresa": f"Pedida {uuid.uuid4()}"}).status_code
         for _ in range(cuentas.INTENTOS + 1)]

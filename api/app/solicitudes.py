@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import Connection, text
 
-from app import correo, cuentas, empresas, sesiones
+from app import correo, cuentas, empresas, frenos, sesiones
 from app.db import USUARIOS, fijar_empresa
 
 publico = APIRouter()
@@ -20,8 +20,6 @@ log = logging.getLogger("argos")
 MINUTOS_CODIGO, INTENTOS_CODIGO = 10, 5
 MINUTOS_CLAVE = 30
 PENDIENTES_MAXIMOS = 200
-_por_ip: dict[str, list[float]] = {}
-_por_correo: dict[str, list[float]] = {}
 
 
 def _resumen(secreto: str) -> str:
@@ -91,9 +89,9 @@ def solicitar(datos: Pedido, pedido: Request):
     if not all(v and v.isprintable() for v in (nombre, empresa)):
         raise HTTPException(422, "Completá tu nombre y el de la empresa")
     try:
-        cuentas.reservar(pedido.client.host if pedido.client else "?", almacen=_por_ip)
-        cuentas.reservar(direccion, almacen=_por_correo)
-    except cuentas.Frenado:
+        frenos.reservar("alta-ip", pedido.client.host if pedido.client else "?")
+        frenos.reservar("alta-correo", direccion)
+    except frenos.Frenado:
         raise HTTPException(429, "Demasiados pedidos. Probá de nuevo en 15 minutos.") from None
 
     # Lo que escribió quien pide no va en este correo: la casilla todavía puede ser ajena.

@@ -1,4 +1,5 @@
-import { usar, type FichaEquipo, type Programa } from './api'
+import { useState, type FormEvent } from 'react'
+import { pedir, usar, type FichaEquipo, type Programa } from './api'
 import { AvisoFuentes, Carga, Ojo, fecha, sistema } from './comunes'
 
 const FUENTE: Record<string, string> = {
@@ -116,8 +117,50 @@ function Detalle({ p }: { p: Programa }) {
   )
 }
 
+function Administrar({ q, alRenombrar }: { q: FichaEquipo; alRenombrar: () => void }) {
+  const [modo, elegir] = useState<'' | 'nombre' | 'borrar'>('')
+  const [nombre, escribir] = useState(q.nombre)
+  const [error, fijarError] = useState('')
+  async function hacer(pedido: () => Promise<void>) {
+    try {
+      fijarError('')
+      await pedido()
+    } catch (problema) {
+      fijarError((problema as Error).message)
+    }
+  }
+  const renombrar = (e: FormEvent) => {
+    e.preventDefault()
+    void hacer(async () => {
+      await pedir(`/equipos/${q.equipo_id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nombre }) })
+      elegir('')
+      alRenombrar()
+    })
+  }
+  const borrar = () => hacer(async () => {
+    await pedir(`/equipos/${q.equipo_id}`, { method: 'DELETE' })
+    location.hash = `#/grupos/${q.grupo_id}`
+  })
+  return (
+    <div>
+      {modo === '' && <p><button className="enlace" onClick={() => elegir('nombre')}>Renombrar</button>{' · '}<button className="enlace" onClick={() => elegir('borrar')}>Borrar equipo</button></p>}
+      {modo === 'nombre' && <form className="buscador" onSubmit={renombrar}>
+        <input required maxLength={128} aria-label="Nombre del equipo" value={nombre} onChange={(e) => escribir(e.target.value)} />
+        <button className="boton">Guardar</button>
+        <button type="button" className="enlace" onClick={() => elegir('')}>Cancelar</button>
+      </form>}
+      {modo === 'borrar' && <>
+        <p className="aviso">Se borran {q.nombre} y su inventario. No se puede deshacer; para que vuelva hay que cargarlo de nuevo.</p>
+        <p><button className="boton secundario" onClick={borrar}>Sí, borrar</button>{' '}<button className="enlace" onClick={() => elegir('')}>Cancelar</button></p>
+      </>}
+      {error && <p className="aviso" role="alert">{error}</p>}
+    </div>
+  )
+}
+
 export function Pc({ equipo, puedeCargar }: { equipo: string; puedeCargar: boolean }) {
-  const ficha = usar<FichaEquipo>(`/equipos/${equipo}`)
+  const [vuelta, recargar] = useState(0)
+  const ficha = usar<FichaEquipo>(`/equipos/${equipo}?v=${vuelta}`)
   return (
     <Carga de={ficha}>{(q) => {
       const [titulo, detalle] = queHacer(q)
@@ -138,6 +181,7 @@ export function Pc({ equipo, puedeCargar }: { equipo: string; puedeCargar: boole
               <dt>Inventario</dt><dd className="mono">{fecha(q.fecha_inventario)}</dd>
               <dt>Visto por última vez</dt><dd className="mono">{fecha(q.visto)}</dd>
             </dl>
+            {puedeCargar && <Administrar q={q} alRenombrar={() => recargar((v) => v + 1)} />}
             {q.viejo && <p className="aviso">El inventario tiene más de 30 días: la PC puede haber cambiado. {puedeCargar ? 'Volvé a cargarlo.' : 'Pedile al administrador que lo vuelva a cargar.'}</p>}
             {(despues.length > 0 || q.sistema.soporte === 'sin_soporte') && <>
               <h3>Después</h3>

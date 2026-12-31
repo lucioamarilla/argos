@@ -6,6 +6,28 @@ const ROLES: Record<Rol, string> = { administrador: 'Administrador', lectura: 'S
 const json = (method: string, cuerpo: object) =>
   ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
 
+type Actividad = { momento: string; quien: string; accion: string; detalle: string }
+
+function Registro({ vuelta }: { vuelta: number }) {
+  const lista = usar<Actividad[]>(`/actividad?v=${vuelta}`)
+  return (
+    <>
+      <h2>Quién hizo qué</h2>
+      <Carga de={lista}>{(filas) => filas.length === 0 ? <p className="suave">Todavía no hay nada anotado.</p> : (
+        <div className="desliza"><table>
+          <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>Detalle</th></tr></thead>
+          <tbody>{filas.map((a, i) => (
+            <tr key={i}>
+              <td className="mono">{new Date(a.momento).toLocaleString('es-AR', { hourCycle: 'h23' })}</td>
+              <td className="mono">{a.quien}</td><td>{a.accion}</td><td>{a.detalle}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}</Carga>
+    </>
+  )
+}
+
 export function Usuarios() {
   const [vuelta, recargar] = useState(0)
   const [invitando, mostrar] = useState(false)
@@ -51,7 +73,7 @@ export function Usuarios() {
         </form>
       )}
       {provisoria && (
-        <p className="aviso" role="status">Clave provisoria de {provisoria.correo}: <code>{provisoria.clave}</code>. Se muestra una sola vez y Argos no manda correos: pasásela vos. Al entrar va a tener que cambiarla.</p>
+        <p className="aviso" role="status">Clave provisoria de {provisoria.correo}: <code>{provisoria.clave}</code>. Se muestra una sola vez y no se manda por correo: pasásela vos. Al entrar va a tener que cambiarla.</p>
       )}
       {error && <p className="aviso" role="alert">{error}</p>}
       <Carga de={lista}>{(cuentas) => (
@@ -71,6 +93,7 @@ export function Usuarios() {
           ))}</tbody>
         </table></div>
       )}</Carga>
+      <Registro vuelta={vuelta} />
     </>
   )
 }

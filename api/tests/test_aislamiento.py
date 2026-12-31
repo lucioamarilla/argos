@@ -8,7 +8,7 @@ from app.db import USUARIOS, fijar_empresa, motor
 
 TABLAS = ["empresas", "grupos", "equipos", "programas_instalados", "cola_busquedas",
           "reportes", "paquetes_instalados", "fotos", "eventos", "dias",
-          "cuentas", "solicitudes"]
+          "cuentas", "solicitudes", "codigos", "actividad"]
 
 
 def contar(c, tabla):
@@ -42,6 +42,9 @@ def crear_empresa(c):
         "VALUES (:e, :e || '@prueba.test', 'x', 'x', 'lectura')",
         "INSERT INTO solicitudes (empresa_id, nombre, correo, empresa, codigo, vence) "
         "VALUES (:e, 'x', 'x@prueba.test', 'x', 'x', now())",
+        "INSERT INTO codigos (empresa_id, cuenta_id, proposito, resumen, vence) "
+        "SELECT empresa_id, cuenta_id, 'entrar', 'x', now() FROM cuentas WHERE empresa_id = :e",
+        "INSERT INTO actividad (empresa_id, quien, accion) VALUES (:e, 'x', 'x')",
     ):
         c.execute(text(sql), ids)
     return ids
@@ -71,13 +74,16 @@ def test_no_se_puede_modificar_ni_borrar_lo_ajeno(dos, tabla):
     fijar_empresa(c, b["e"])
     de_a = {"a": a["e"]}
     cambiar = f"UPDATE {tabla} SET empresa_id = empresa_id WHERE empresa_id = :a"
-    # Un reporte guardado no se modifica: ni el propio.
-    if tabla == "reportes":
+    borrar = f"DELETE FROM {tabla} WHERE empresa_id = :a"
+    # Un reporte guardado y lo anotado en la actividad no se modifican: ni los propios.
+    if tabla in ("reportes", "actividad"):
         assert rechazado(c, cambiar, de_a) == "42501"
     else:
         assert c.execute(text(cambiar), de_a).rowcount == 0
-    borrado = c.execute(text(f"DELETE FROM {tabla} WHERE empresa_id = :a"), de_a)
-    assert borrado.rowcount == 0
+    if tabla == "actividad":
+        assert rechazado(c, borrar, de_a) == "42501"
+    else:
+        assert c.execute(text(borrar), de_a).rowcount == 0
     fijar_empresa(c, a["e"])
     assert contar(c, tabla) == 1
 
@@ -149,7 +155,7 @@ def test_toda_tabla_tiene_empresa_id_y_rls_forzado(conectar):
         WHERE t.relnamespace = 'public'::regnamespace AND t.relkind IN ('r', 'p', 'v', 'm')
           AND t.relname <> 'alembic_version'
     """)).all()
-    assert sorted(f[0] for f in filas) == sorted(TABLAS)
+    assert sorted(f[0] for f in filas) == sorted([*TABLAS, "frenos"])   # ver el test del freno
     for nombre, *protecciones in filas:
         assert all(protecciones), nombre
 
@@ -183,3 +189,13 @@ def test_sincronizacion_ve_la_cola_de_todas_las_empresas():
                 c.execute(text("DELETE FROM empresas"))
         api.dispose()
         sync.dispose()
+
+
+def test_el_freno_no_se_ve_sin_declararlo_ni_se_puede_alterar(conectar):
+    """No es de ninguna empresa: solo lo usa el módulo que frena intentos."""
+    c = conectar()
+    c.execute(text("SELECT set_config('app.frenos', 'si', true)"))
+    c.execute(text("INSERT INTO frenos (clave) VALUES ('x')"))
+    assert rechazado(c, "UPDATE frenos SET momento = now()") == "42501"
+    c.execute(text("SELECT set_config('app.frenos', '', true)"))
+    assert contar(c, "frenos") == 0
