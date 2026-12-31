@@ -5,21 +5,66 @@ import { Ojo, equipos } from './comunes'
 const MAXIMO = 5 * 1024 * 1024
 const COLUMNAS = 'identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario'
 
+type Archivo = { f: File; revision: Revision }
+
+/** Junta las revisiones de varios archivos en una sola. */
+function juntar(lista: Archivo[]): Revision {
+  const r = lista.map((a) => a.revision)
+  const suma = (k: 'equipos' | 'equipos_nuevos' | 'equipos_actualizados' | 'programas_reconocidos' | 'avisos_total') =>
+    r.reduce((n, x) => n + x[k], 0)
+  return {
+    equipos: suma('equipos'), equipos_nuevos: suma('equipos_nuevos'),
+    equipos_actualizados: suma('equipos_actualizados'), programas_reconocidos: suma('programas_reconocidos'),
+    avisos_total: suma('avisos_total'), avisos: r.flatMap((x) => x.avisos).slice(0, 500),
+    errores: r.flatMap((x) => x.errores).slice(0, 500),
+    equipos_rechazados: r.flatMap((x) => x.equipos_rechazados),
+    grupos: [...new Set(r.flatMap((x) => x.grupos))].sort(),
+  }
+}
+
 export function Cargar({ empresa }: { empresa: Empresa }) {
-  const [archivo, elegir] = useState<File>()
-  const [revision, fijarRevision] = useState<Revision>()
+  const [archivos, elegir] = useState<Archivo[]>([])
   const [listo, fijarListo] = useState<Cargado>()
   const [error, fijarError] = useState('')
   const [ocupado, ocupar] = useState(false)
+  const revision = archivos.length ? juntar(archivos) : undefined
 
-  async function enviar<T>(f: File, revisar: boolean): Promise<T | undefined> {
+  const enviar = <T,>(f: File, revisar: boolean) =>
+    pedir<T>(`/empresas/${empresa.empresa_id}/carga?revisar=${revisar}`, {
+      method: 'POST', body: f,
+      headers: { 'Content-Type': f.name.toLowerCase().endsWith('.json') ? 'application/json' : 'text/csv' },
+    })
+
+  async function revisarArchivos(lista: File[]) {
+    elegir([])
+    fijarListo(undefined)
     fijarError('')
     ocupar(true)
+    const bien: Archivo[] = []
+    const mal: string[] = []
+    for (const f of lista) {
+      if (f.size > MAXIMO) { mal.push(`${f.name}: supera los 5 MB.`); continue }
+      try { bien.push({ f, revision: await enviar<Revision>(f, true) }) }
+      catch (e) { mal.push(`${f.name}: ${(e as Error).message}`) }
+    }
+    elegir(bien)
+    fijarError(mal.join(' '))
+    ocupar(false)
+  }
+
+  async function guardar() {
+    fijarError('')
+    ocupar(true)
+    const total: Cargado = { equipos_creados: 0, equipos_actualizados: 0, equipos_rechazados: [] }
     try {
-      return await pedir<T>(`/empresas/${empresa.empresa_id}/carga?revisar=${revisar}`, {
-        method: 'POST', body: f,
-        headers: { 'Content-Type': f.name.toLowerCase().endsWith('.json') ? 'application/json' : 'text/csv' },
-      })
+      for (const { f } of archivos) {
+        const r = await enviar<Cargado>(f, false)
+        total.equipos_creados += r.equipos_creados
+        total.equipos_actualizados += r.equipos_actualizados
+        total.equipos_rechazados.push(...r.equipos_rechazados)
+      }
+      fijarListo(total)
+      elegir([])
     } catch (e) {
       fijarError((e as Error).message)
     } finally {
@@ -27,21 +72,7 @@ export function Cargar({ empresa }: { empresa: Empresa }) {
     }
   }
 
-  async function revisarArchivo(f?: File) {
-    fijarRevision(undefined)
-    fijarListo(undefined)
-    if (!f) return
-    if (f.size > MAXIMO) return fijarError('El archivo supera los 5 MB.')
-    elegir(f)
-    fijarRevision(await enviar<Revision>(f, true))
-  }
-
-  async function guardar() {
-    const r = await enviar<Cargado>(archivo!, false)
-    if (r) { fijarListo(r); fijarRevision(undefined) }
-  }
-
-  const soltar = (e: DragEvent) => { e.preventDefault(); revisarArchivo(e.dataTransfer.files[0]) }
+  const soltar = (e: DragEvent) => { e.preventDefault(); revisarArchivos([...e.dataTransfer.files]) }
 
   return (
     <>
@@ -59,11 +90,21 @@ export function Cargar({ empresa }: { empresa: Empresa }) {
       {!revision && <>
         <label className="soltar" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
           <Ojo estado="no_lo_se" ancho={90} />
-          <strong>Soltá tu archivo CSV o JSON acá</strong>
+          <strong>Soltá acá tus archivos CSV o JSON</strong>
           <span className="suave">o elegilo desde tu computadora</span>
-          <input type="file" accept=".csv,.json,text/csv,application/json"
-            onChange={(e) => { revisarArchivo(e.target.files?.[0]); e.target.value = '' }} />
+          <input type="file" multiple accept=".csv,.json,text/csv,application/json"
+            onChange={(e) => { revisarArchivos([...(e.target.files ?? [])]); e.target.value = '' }} />
         </label>
+        <h2>Que cada PC arme su archivo</h2>
+        <p>El script solo lee, no instala nada y no usa la red. Podés abrirlo y leerlo antes de correrlo.</p>
+        <div className="botones">
+          <a className="boton secundario" href="/scripts/windows" download>Script para Windows</a>
+          <a className="boton secundario" href="/scripts/linux" download>Script para Linux</a>
+        </div>
+        <p className="suave">Windows: <span className="mono">powershell -ExecutionPolicy Bypass -File .\argos-inventario.ps1 -Grupo "Administración"</span></p>
+        <p className="suave">Linux: <span className="mono">sh argos-inventario.sh -g "Administración"</span></p>
+        <p className="suave">Cada uno deja un archivo JSON. Subí todos juntos.</p>
+        <h2>O armalo a mano</h2>
         <p className="suave">CSV para muchos equipos, una fila por programa, separado por punto y coma:</p>
         <p className="mono suave corta">{COLUMNAS}</p>
         <p className="suave">JSON para un equipo, con esos mismos datos y una lista <span className="mono">programas</span>.</p>
@@ -94,7 +135,7 @@ export function Cargar({ empresa }: { empresa: Empresa }) {
         <p className="suave">Si un equipo ya estaba, su lista de programas se reemplaza por la del archivo.</p>
         <div className="botones">
           <button className="boton" disabled={ocupado || revision.equipos === 0} onClick={guardar}>Guardar</button>
-          <button className="boton secundario" onClick={() => fijarRevision(undefined)}>Subir otro archivo</button>
+          <button className="boton secundario" onClick={() => elegir([])}>Subir otros archivos</button>
         </div>
       </>}
     </>

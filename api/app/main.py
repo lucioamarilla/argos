@@ -10,6 +10,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -227,6 +228,17 @@ def descargar_reporte(empresa_id: uuid.UUID, reporte_id: uuid.UUID, ver: bool = 
     return Response(bytes(fila.pdf), media_type="application/pdf", headers={
         "Content-Disposition": f'{modo}; filename="{nombre}"', "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store"})
+
+
+SCRIPTS = {"linux": "argos-inventario.sh", "windows": "argos-inventario.ps1"}
+
+
+@app.get("/scripts/{sistema}")
+def script(sistema: Literal["linux", "windows"]):
+    nombre = SCRIPTS[sistema]
+    return FileResponse(Path(__file__).with_name("scripts") / nombre, filename=nombre,
+                        media_type="text/plain; charset=utf-8",
+                        headers={"X-Content-Type-Options": "nosniff"})
 
 
 # La interfaz compilada. Va al final: las rutas de arriba tienen prioridad.

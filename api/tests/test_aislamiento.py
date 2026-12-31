@@ -7,7 +7,7 @@ from sqlalchemy.exc import DBAPIError
 from app.db import USUARIOS, fijar_empresa, motor
 
 TABLAS = ["empresas", "grupos", "equipos", "programas_instalados", "cola_busquedas",
-          "reportes"]
+          "reportes", "paquetes_instalados"]
 
 
 def contar(c, tabla):
@@ -32,6 +32,7 @@ def crear_empresa(c):
         "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, 'CVE-2024-0001')",
         "INSERT INTO reportes (empresa_id, grupo_id, tipo, alcance, creado, datos, pdf) "
         "VALUES (:e, :g, 'direccion', 'x', now(), '{}', 'x')",
+        "INSERT INTO paquetes_instalados VALUES (:e, :q, 'bash', '1')",
     ):
         c.execute(text(sql), ids)
     return ids

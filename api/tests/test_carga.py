@@ -137,3 +137,27 @@ def test_revisar_no_guarda(api):
     assert {a["problema"] for a in r["avisos"]} == {
         "Programa no reconocido", "Falta la versión", "No se puede leer la versión"}
     assert cliente.get(f"/empresas/{e}/grupos").json() == []
+
+
+def _inventario(**extra):
+    import json
+    base = {"identificador": "a", "equipo": "PC", "grupo": "G", "sistema": "ubuntu",
+            "version_sistema": "24.04", "programas": []}
+    return json.dumps(base | extra).encode()
+
+
+def test_el_json_del_script_trae_paquetes_y_avisos():
+    lectura = carga.leer_json(_inventario(
+        kernel="6.8.0-1-generic", paquetes=[["bash", "5.2"], ["bash", "5.2"]],
+        avisos=["No se pudo leer algo"]))
+    (e,) = lectura.equipos
+    assert list(e.paquetes) == [("bash", "5.2")] and e.avisos == ["No se pudo leer algo"]
+
+
+@pytest.mark.parametrize("extra", [
+    {"paquetes": [["bash"]]}, {"paquetes": [["../x", "1"]]}, {"paquetes": "bash"},
+    {"paquetes": [["bash", 5]]}, {"avisos": ["x" * 201]}, {"avisos": [1]},
+])
+def test_paquetes_o_avisos_mal_formados_rechazan_el_archivo(extra):
+    with pytest.raises(carga.ArchivoInvalido):
+        carga.leer_json(_inventario(**extra))

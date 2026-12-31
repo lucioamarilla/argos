@@ -6,6 +6,7 @@ programas a medias podría verse verde. Un dato vacío o desconocido no es error
 import csv
 import io
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -19,11 +20,16 @@ from app.soporte import NO_SE, soporte
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 20_000
 
-_EQUIPO = ("identificador", "equipo", "grupo", "sistema", "version_sistema", "fecha_inventario")
+_EQUIPO = ("identificador", "equipo", "grupo", "sistema", "version_sistema", "fecha_inventario",
+           "compilacion", "kernel", "kernel_paquete")
+# Pueden faltar. Los dos últimos, y paquetes y avisos, solo los trae el JSON del script.
+_OPCIONALES = ("fecha_inventario", "compilacion", "kernel", "kernel_paquete")
+_SOLO_JSON = ("kernel", "kernel_paquete", "paquetes", "avisos")
+_PAQUETE = re.compile(r"[A-Za-z0-9][A-Za-z0-9+._-]{0,199}")
 _PROGRAMA = ("programa", "version", "origen")
 _LARGOS = {"identificador": 128, "equipo": 128, "grupo": 128, "sistema": 50,
            "version_sistema": 50, "fecha_inventario": 10, "programa": 200, "version": 100,
-           "origen": 30}
+           "origen": 30, "compilacion": 40, "kernel": 100, "kernel_paquete": 100}
 _OBLIGATORIOS = ("identificador", "equipo", "grupo")
 
 
@@ -35,6 +41,8 @@ class ArchivoInvalido(ValueError):
 class Equipo:
     datos: dict
     programas: dict = field(default_factory=dict)   # (programa, version, origen) sin repetir
+    paquetes: dict = field(default_factory=dict)    # (paquete de la distribución, version)
+    avisos: list = field(default_factory=list)      # lo que el script no pudo leer
 
 
 @dataclass
@@ -117,14 +125,15 @@ def _texto(contenido: bytes) -> str:
 
 def leer_csv(contenido: bytes) -> Lectura:
     lector = csv.reader(io.StringIO(_texto(contenido), newline=""), delimiter=";", strict=True)
-    columnas = set(_EQUIPO + _PROGRAMA)
+    columnas = set(_EQUIPO + _PROGRAMA) - set(_SOLO_JSON)
     try:
         encabezado = [c.strip().lower() for c in next(lector, [])]
         presentes = set(encabezado)
         if len(encabezado) != len(presentes) or \
-                presentes not in (columnas, columnas - {"fecha_inventario"}):
-            raise ArchivoInvalido("La primera fila tiene que ser: " +
-                                  ";".join(_EQUIPO[:5] + _PROGRAMA + _EQUIPO[5:]))
+                not columnas - {"fecha_inventario", "compilacion"} <= presentes <= columnas:
+            raise ArchivoInvalido(
+                "La primera fila tiene que ser: " + ";".join(_EQUIPO[:5] + _PROGRAMA) +
+                " y, si se quiere, fecha_inventario y compilacion")
         filas = []
         for valores in lector:
             if not valores:
@@ -135,7 +144,7 @@ def leer_csv(contenido: bytes) -> Lectura:
                     f"La línea {lector.line_num} tiene {len(valores)} columnas y van "
                     f"{len(encabezado)}: no se cargó nada")
             filas.append((lector.line_num,
-                          {"fecha_inventario": ""} | dict(zip(encabezado, valores))))
+                          dict.fromkeys(_OPCIONALES, "") | dict(zip(encabezado, valores))))
             if len(filas) > MAX_FILAS:
                 raise ArchivoInvalido(f"El archivo supera las {MAX_FILAS} filas")
     except csv.Error:
@@ -151,10 +160,11 @@ def leer_json(contenido: bytes) -> Lectura:
         datos = json.loads(_texto(contenido))
     except (json.JSONDecodeError, RecursionError):
         raise ArchivoInvalido("El JSON está mal formado") from None
-    claves = set(_EQUIPO) | {"programas"}
-    if not isinstance(datos, dict) or not claves - {"fecha_inventario"} <= set(datos) <= claves:
+    claves = set(_EQUIPO) | {"programas", "paquetes", "avisos"}
+    obligatorias = set(_EQUIPO[:5]) | {"programas"}
+    if not isinstance(datos, dict) or not obligatorias <= set(datos) <= claves:
         raise ArchivoInvalido("El JSON tiene que ser un equipo con: " + ", ".join(
-            _EQUIPO + ("programas",)))
+            _EQUIPO[:5] + ("programas",)))
     programas = datos["programas"]
     if not isinstance(programas, list) or len(programas) > MAX_FILAS:
         raise ArchivoInvalido(f"'programas' tiene que ser una lista de hasta {MAX_FILAS}")
@@ -166,7 +176,21 @@ def leer_json(contenido: bytes) -> Lectura:
                 f"El programa {numero} tiene que tener 'programa' y, si hay, 'version' y 'origen'")
         filas.append((numero, equipo | {n: p.get(n) if p.get(n) is not None else ""
                                         for n in _PROGRAMA}))
-    return _agrupar(filas or [(1, equipo | dict.fromkeys(_PROGRAMA, ""))])
+    lectura = _agrupar(filas or [(1, equipo | dict.fromkeys(_PROGRAMA, ""))])
+    paquetes, avisos = datos.get("paquetes") or [], datos.get("avisos") or []
+    if not isinstance(paquetes, list) or len(paquetes) > MAX_FILAS or not all(
+            isinstance(p, list) and len(p) == 2 and all(isinstance(x, str) for x in p)
+            and _PAQUETE.fullmatch(p[0]) and 0 < len(p[1]) <= 100 and p[1].isprintable()
+            for p in paquetes):
+        raise ArchivoInvalido(f"'paquetes' tiene que ser una lista de hasta {MAX_FILAS} pares "
+                              "[paquete, versión]")
+    if not isinstance(avisos, list) or len(avisos) > 50 or not all(
+            isinstance(a, str) and len(a) <= 200 and a.isprintable() for a in avisos):
+        raise ArchivoInvalido("'avisos' tiene que ser una lista corta de textos")
+    for e in lectura.equipos:
+        e.paquetes = dict.fromkeys(map(tuple, paquetes))
+        e.avisos = list(avisos)
+    return lectura
 
 
 def guardar(usuarios: Connection, empresa_id, lectura: Lectura) -> dict:
@@ -188,15 +212,21 @@ def guardar(usuarios: Connection, empresa_id, lectura: Lectura) -> dict:
                 "SELECT grupo_id FROM grupos WHERE nombre = :n"), {"n": d["grupo"]}).scalar_one()
         equipo_id, nuevo = usuarios.execute(text(
             "INSERT INTO equipos (empresa_id, grupo_id, identificador, nombre, sistema,"
-            " version_sistema, fecha_inventario) VALUES (:e, :g, :i, :n, :s, :v, :f) "
+            " version_sistema, fecha_inventario, compilacion, kernel, kernel_paquete, avisos,"
+            " visto) VALUES (:e, :g, :i, :n, :s, :v, :f, :c, :k, :kp, :a, now()) "
             "ON CONFLICT (empresa_id, identificador) DO UPDATE SET grupo_id = excluded.grupo_id,"
             " nombre = excluded.nombre, sistema = excluded.sistema,"
             " version_sistema = excluded.version_sistema,"
-            " fecha_inventario = excluded.fecha_inventario "
+            " fecha_inventario = excluded.fecha_inventario,"
+            " compilacion = excluded.compilacion, kernel = excluded.kernel,"
+            " kernel_paquete = excluded.kernel_paquete, avisos = excluded.avisos,"
+            " visto = excluded.visto "
             "RETURNING equipo_id, (xmax = 0) AS nuevo"
         ), {"e": empresa_id, "g": grupos[d["grupo"]], "i": d["identificador"], "n": d["equipo"],
             "s": d["sistema"] or None, "v": d["version_sistema"] or None,
-            "f": d["fecha_inventario"] or None}).one()
+            "f": d["fecha_inventario"] or None, "c": d["compilacion"] or None,
+            "k": d["kernel"] or None, "kp": d["kernel_paquete"] or None,
+            "a": equipo.avisos}).one()
         creados += nuevo
         actualizados += not nuevo
         usuarios.execute(text("DELETE FROM programas_instalados WHERE equipo_id = :q"),
@@ -208,6 +238,13 @@ def guardar(usuarios: Connection, empresa_id, lectura: Lectura) -> dict:
                 " VALUES (:e, :q, :n, :v, :o)"
             ), [{"e": empresa_id, "q": equipo_id, "n": n, "v": v or None, "o": o.lower() or None}
                 for n, v, o in equipo.programas])
+        usuarios.execute(text("DELETE FROM paquetes_instalados WHERE equipo_id = :q"),
+                         {"q": equipo_id})
+        if equipo.paquetes:
+            usuarios.execute(text(
+                "INSERT INTO paquetes_instalados (empresa_id, equipo_id, paquete, version) "
+                "VALUES (:e, :q, :n, :v)"
+            ), [{"e": empresa_id, "q": equipo_id, "n": n, "v": v} for n, v in equipo.paquetes])
         no_reconocidos.update(n for n, _, _ in equipo.programas if reconocer(n) is None)
     return {
         "equipos_creados": creados,
@@ -226,8 +263,10 @@ def _avisos(equipo: Equipo):
     if soporte(sistema, d["version_sistema"])[0] == NO_SE:
         yield f"{d['sistema']} {d['version_sistema']}".strip() or "(vacío)", \
             "No se reconoce el sistema o su versión"
-    if not equipo.programas:
+    if not equipo.programas and not equipo.paquetes:
         yield "(sin programas)", "El equipo no trae programas"
+    for aviso in equipo.avisos:
+        yield "(aviso del script)", aviso
     for programa, version, origen in equipo.programas:
         dicho = f"{programa} {version}".strip()
         if reconocer(programa) is None:
