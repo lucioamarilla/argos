@@ -54,12 +54,16 @@ def _rutas(rutas):
             yield from _rutas(original.routes)
 
 
+ABIERTAS = {("/sesion", "POST"), ("/registro", "GET"), ("/solicitudes", "POST"),
+            ("/solicitudes/confirmar", "POST"), ("/clave-nueva", "POST")}
+
+
 def test_sin_sesion_no_se_entra_a_ninguna_ruta():
     cliente = TestClient(main.app)
     vistas = 0
     for ruta in _rutas(main.app.routes):
         for metodo in ruta.methods:
-            if ruta.path == "/salud" or (ruta.path, metodo) == ("/sesion", "POST"):
+            if ruta.path == "/salud" or (ruta.path, metodo) in ABIERTAS:
                 continue
             camino = ruta.path.replace("{sistema}", "linux").replace("{cve}", "CVE-2024-0001")
             while "{" in camino:

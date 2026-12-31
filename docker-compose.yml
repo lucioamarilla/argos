@@ -43,6 +43,14 @@ services:
       ARGOS_API_PASSWORD: ${ARGOS_API_PASSWORD}
       ARGOS_SECRETO: ${ARGOS_SECRETO:-}
       ARGOS_COOKIE_SEGURA: ${ARGOS_COOKIE_SEGURA:-}
+      ARGOS_URL: ${ARGOS_URL:-}
+      ARGOS_SMTP_HOST: ${ARGOS_SMTP_HOST:-}
+      ARGOS_SMTP_PUERTO: ${ARGOS_SMTP_PUERTO:-}
+      ARGOS_SMTP_SEGURIDAD: ${ARGOS_SMTP_SEGURIDAD:-}
+      ARGOS_SMTP_USUARIO: ${ARGOS_SMTP_USUARIO:-}
+      ARGOS_SMTP_CLAVE: ${ARGOS_SMTP_CLAVE:-}
+      ARGOS_CORREO_ORIGEN: ${ARGOS_CORREO_ORIGEN:-}
+      ARGOS_CORREO_REVISION: ${ARGOS_CORREO_REVISION:-}
     ports:
       - "127.0.0.1:${ARGOS_API_PORT:-8000}:8000"
     depends_on:
@@ -65,6 +73,13 @@ services:
     depends_on:
       migrar:
         condition: service_completed_successfully
+
+  # Buzón de prueba: recibe los correos y no los manda a nadie. Se ven en :8025.
+  correo:
+    image: axllent/mailpit:latest
+    profiles: [correo]
+    ports:
+      - "127.0.0.1:${ARGOS_CORREO_PORT:-8025}:8025"
 
   pruebas:
     build:

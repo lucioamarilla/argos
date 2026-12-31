@@ -8,7 +8,7 @@ from app.db import USUARIOS, fijar_empresa, motor
 
 TABLAS = ["empresas", "grupos", "equipos", "programas_instalados", "cola_busquedas",
           "reportes", "paquetes_instalados", "fotos", "eventos", "dias",
-          "cuentas"]
+          "cuentas", "solicitudes", "enlaces"]
 
 
 def contar(c, tabla):
@@ -40,6 +40,10 @@ def crear_empresa(c):
         "INSERT INTO dias VALUES (:e, current_date, 0, 1)",
         "INSERT INTO cuentas (empresa_id, correo, nombre, clave, rol) "
         "VALUES (:e, :e || '@prueba.test', 'x', 'x', 'lectura')",
+        "INSERT INTO solicitudes (empresa_id, nombre, correo, empresa, codigo, vence) "
+        "VALUES (:e, 'x', 'x@prueba.test', 'x', 'x', now())",
+        "INSERT INTO enlaces SELECT :e || 'x', empresa_id, cuenta_id, now() FROM cuentas "
+        "WHERE empresa_id = :e",
     ):
         c.execute(text(sql), ids)
     return ids

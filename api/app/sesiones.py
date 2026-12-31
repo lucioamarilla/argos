@@ -29,6 +29,7 @@ class Sesion:
     nombre: str
     rol: str
     debe_cambiar: bool
+    revisor: bool = False
 
 
 def _transaccion():
@@ -50,7 +51,7 @@ def actual(pedido: Request) -> Sesion:
     with _transaccion() as usuarios:
         fijar_empresa(usuarios, empresa_id)
         c = usuarios.execute(text(
-            "SELECT c.correo, c.nombre, c.rol, c.debe_cambiar, e.nombre AS empresa FROM cuentas c "
+            "SELECT c.correo, c.nombre, c.rol, c.debe_cambiar, c.revisor, e.nombre AS empresa FROM cuentas c "
             "JOIN empresas e USING (empresa_id) "
             "WHERE c.cuenta_id = :i AND c.activa AND c.version = :v"
         ), {"i": cuenta_id, "v": version}).first()
@@ -59,7 +60,7 @@ def actual(pedido: Request) -> Sesion:
         raise HTTPException(401, "Hay que entrar de nuevo")
     if c.debe_cambiar and pedido.url.path not in _LIBRES_CON_CLAVE_PROVISORIA:
         raise HTTPException(403, "Primero cambiá la clave provisoria")
-    return Sesion(cuenta_id, empresa_id, c.empresa, c.correo, c.nombre, c.rol, c.debe_cambiar)
+    return Sesion(cuenta_id, empresa_id, c.empresa, c.correo, c.nombre, c.rol, c.debe_cambiar, c.revisor)
 
 
 def administrador(sesion: Sesion = Depends(actual)) -> Sesion:
@@ -76,7 +77,7 @@ def _abrir(pedido: Request, cuenta_id, empresa_id, version: int) -> None:
 
 def _quien(sesion: Sesion, pedido: Request) -> dict:
     return {"empresa": sesion.empresa, "correo": sesion.correo, "nombre": sesion.nombre,
-            "rol": sesion.rol, "debe_cambiar": sesion.debe_cambiar,
+            "rol": sesion.rol, "debe_cambiar": sesion.debe_cambiar, "revisor": sesion.revisor,
             "csrf": pedido.session["csrf"]}
 
 

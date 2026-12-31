@@ -5,10 +5,14 @@ export const ESTADOS: Estado[] = ['alerta', 'desactualizado', 'no_lo_se', 'sin_f
 export type PorEstado = Record<Estado, number>
 
 export type Rol = 'administrador' | 'lectura'
-export type Sesion = { empresa: string; correo: string; nombre: string; rol: Rol; debe_cambiar: boolean; csrf: string }
+export type Sesion = { empresa: string; correo: string; nombre: string; rol: Rol; debe_cambiar: boolean; revisor: boolean; csrf: string }
 export type Cuenta = {
   cuenta_id: string; nombre: string; correo: string; rol: Rol; activa: boolean
   ultimo_acceso: string | null; soy_yo: boolean
+}
+export type Solicitud = {
+  solicitud_id: string; nombre: string; correo: string; empresa: string
+  estado: 'pendiente' | 'aprobada' | 'rechazada'; creada: string; empresa_existe: boolean
 }
 export type Ref = { equipo_id: string; nombre: string }
 export type Accion = {

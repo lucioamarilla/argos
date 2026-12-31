@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
-from app import carga, consultas, historial, reportes, sesiones
+from app import carga, consultas, historial, reportes, sesiones, solicitudes
 from app.cuerpo import TopeDeCuerpo
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
@@ -80,7 +80,8 @@ def _o_404(ficha: dict | None, que: str) -> dict:
     return ficha
 
 
-# Todo lo que cuelga de acá exige sesión; solo quedan afuera /salud, entrar y la interfaz.
+# Todo lo que cuelga de acá exige sesión. Afuera quedan /salud, entrar, pedir acceso,
+# elegir clave con un enlace y la interfaz.
 api = APIRouter(dependencies=[Depends(actual)])
 
 
@@ -247,6 +248,8 @@ def script(sistema: Literal["linux", "windows"]):
 
 
 app.include_router(sesiones.router)
+app.include_router(solicitudes.publico)
+app.include_router(solicitudes.revision)
 app.include_router(api)
 
 # La interfaz compilada. Va al final: las rutas de arriba tienen prioridad.

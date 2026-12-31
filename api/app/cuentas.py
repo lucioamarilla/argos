@@ -2,6 +2,7 @@
 
     docker compose exec api python -m app.cuentas crear-admin "Empresa" correo@dominio "Nombre"
     docker compose exec api python -m app.cuentas cambiar-clave correo@dominio
+    docker compose exec api python -m app.cuentas hacer-revisor correo@dominio
 """
 import getpass
 import re
@@ -67,19 +68,20 @@ def coincide(guardada: str, clave: str) -> bool:
         return False
 
 
-def reservar(correo: str, ahora: float | None = None) -> None:
+def reservar(correo: str, ahora: float | None = None, almacen: dict | None = None) -> None:
     """Anota el intento antes de verificar la clave: pedidos en paralelo no se saltean el tope."""
     ahora = time.monotonic() if ahora is None else ahora
+    almacen = _fallos if almacen is None else almacen
     with _candado:
-        recientes = [t for t in _fallos.get(correo, ()) if ahora - t < VENTANA]
+        recientes = [t for t in almacen.get(correo, ()) if ahora - t < VENTANA]
         if len(recientes) >= INTENTOS:
             raise Frenado
-        if len(_fallos) >= 10_000 and correo not in _fallos:
+        if len(almacen) >= 10_000 and correo not in almacen:
             # Se descartan los vencidos y los que no llegaron al tope; un bloqueo no se borra.
-            for otro, veces in list(_fallos.items()):
+            for otro, veces in list(almacen.items()):
                 if len(veces) < INTENTOS or ahora - veces[-1] >= VENTANA:
-                    del _fallos[otro]
-        _fallos[correo] = [*recientes, ahora]
+                    del almacen[otro]
+        almacen[correo] = [*recientes, ahora]
 
 
 def entrar(usuarios: Connection, correo: str, clave: str):
@@ -156,6 +158,18 @@ def main(argumentos: list[str]) -> None:
                     fijar_empresa(c, cuenta.empresa_id)
                     cambiar_clave(c, cuenta.cuenta_id, clave)
                 print("Clave cambiada.")
+            case ["hacer-revisor", correo]:
+                correo = normalizar(correo)
+                with api.begin() as c:
+                    c.execute(text("SELECT set_config('app.correo', :c, true)"), {"c": correo})
+                    cuenta = c.execute(text("SELECT cuenta_id, empresa_id FROM cuentas "
+                                            "WHERE correo = :c"), {"c": correo}).first()
+                    if cuenta is None:
+                        raise Invalido("No hay una cuenta con ese correo")
+                    fijar_empresa(c, cuenta.empresa_id)
+                    c.execute(text("UPDATE cuentas SET revisor = true WHERE cuenta_id = :i"),
+                              {"i": cuenta.cuenta_id})
+                print(f"Listo: {correo} revisa las solicitudes de acceso.")
             case _:
                 sys.exit(__doc__)
     except Invalido as error:

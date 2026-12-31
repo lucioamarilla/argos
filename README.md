@@ -105,12 +105,36 @@ Abrí <http://127.0.0.1:8000> y entrá.
    Historial, Reportes en PDF y Fuentes.
 
 Cada usuario pertenece a una empresa. Un administrador carga equipos e invita usuarios; «solo
-lectura» mira y genera reportes. Argos no manda correos: la clave provisoria de un invitado se ve una
-sola vez en pantalla. Si alguien no puede entrar:
+lectura» mira y genera reportes. La clave provisoria de un invitado no se manda por correo: se ve
+una sola vez en pantalla. Si alguien no puede entrar:
 
 ```sh
 docker compose exec api python -m app.cuentas cambiar-clave yo@ejemplo.com
 ```
+
+## Solicitar acceso
+
+Una empresa nueva puede pedir acceso desde la entrada. No se crea ninguna cuenta: la persona confirma
+su correo con un código, te llega un aviso, lo aprobás o rechazás en «Solicitudes» y recién ahí recibe
+un enlace (72 horas, un solo uso) para elegir su clave. Aprobar crea una empresa nueva: nunca suma a
+nadie a una que ya existe.
+
+Para activarlo completá en `.env` las variables de correo (ver `.env.example`) y marcá tu cuenta:
+
+```sh
+docker compose up -d --wait
+docker compose exec api python -m app.cuentas hacer-revisor yo@ejemplo.com
+```
+
+Para probarlo sin mandar correos reales, en `.env` poné `ARGOS_URL=http://127.0.0.1:8000`,
+`ARGOS_SMTP_HOST=correo`, `ARGOS_SMTP_PUERTO=1025`, `ARGOS_SMTP_SEGURIDAD=no` y dos direcciones
+cualesquiera en `ARGOS_CORREO_ORIGEN` y `ARGOS_CORREO_REVISION`. Después:
+
+```sh
+docker compose --profile correo up -d --wait
+```
+
+Los correos se ven en <http://127.0.0.1:8025>.
 
 ## Formato CSV
 
@@ -227,6 +251,8 @@ Dentro de `api/app/`:
 - El historial anota al cargar equipos y al abrirlo después de una actualización de fuentes.
 - Probado con hasta 190 equipos. Cada pantalla vuelve a evaluar todo: con miles de equipos Linux va a
   ser lenta y gastar mucha memoria.
+- El tope de solicitudes es por dirección de red y en memoria. Detrás de un proxy todos comparten la
+  misma dirección hasta que se configure.
 - Cualquiera que sepa tu correo puede bloquearte 15 minutos fallando la clave a propósito.
 - Un administrador puede enterarse de que un correo ya tiene cuenta en otra empresa.
 - Los reportes guardados no tienen tope ni se pueden borrar desde la interfaz, y no hay forma de
