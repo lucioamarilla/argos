@@ -72,6 +72,24 @@ def guardar(conexion, fuente: str, lote: str | None, reglas) -> None:
         ), filas)
 
 
+def guardar_detalle(conexion, registro: dict) -> None:
+    detalle = lectores.leer_detalle(registro)
+    if detalle:
+        conexion.execute(text(
+            "INSERT INTO detalles (cve_id, descripcion, cwes, gravedad, publicada) "
+            "VALUES (:cve, :descripcion, :cwes, :gravedad, :publicada) ON CONFLICT (cve_id) "
+            "DO UPDATE SET descripcion = :descripcion, cwes = :cwes, gravedad = :gravedad,"
+            " publicada = :publicada"
+        ), detalle)
+
+
+def _cves_de_interes(conexion) -> set[str]:
+    """Los CVE que Argos puede llegar a mostrar: de ellos se guarda el detalle."""
+    return set(conexion.execute(text(
+        "SELECT cve_id FROM reglas UNION SELECT cve_id FROM kev "
+        "UNION SELECT cve_id FROM consultas_cve WHERE encontrada")).scalars())
+
+
 def exigir(reglas: list, minimo: int, fuente: str) -> list:
     """Una respuesta vacía o casi vacía es un error, no "no hay fallas"."""
     if len(reglas) < minimo:
@@ -86,7 +104,7 @@ def _registros_zip(ruta: str):
         for info in z.infolist():
             nombre = info.filename.rsplit("/", 1)[-1]
             if nombre.startswith("CVE-") and nombre.endswith(".json") and info.file_size < 5 * MB:
-                yield z.read(info)
+                yield nombre[:-5], z.read(info)
 
 
 def _nuestro(crudo: bytes) -> bool:
@@ -117,12 +135,20 @@ def _cvelist_completo(conexion) -> str:
             z.extract(miembro, DATOS)
         os.remove(externo)
         por_cve = {}
-        for crudo in _registros_zip(interno):
-            if _nuestro(crudo):
-                cve, reglas = lectores.leer_cve(json.loads(crudo))
+        interes = _cves_de_interes(conexion)
+        for nombre, crudo in _registros_zip(interno):
+            nuestro = _nuestro(crudo)
+            if not (nuestro or nombre in interes):
+                continue
+            registro = json.loads(crudo)
+            reglas = []
+            if nuestro:
+                cve, reglas = lectores.leer_cve(registro)
                 reglas = [r for r in reglas if (r.publicada or "") >= DESDE]
                 if reglas:
                     por_cve[cve] = reglas
+            if reglas or nombre in interes:
+                guardar_detalle(conexion, registro)
         exigir([r for lista in por_cve.values() for r in lista], 1000, "cvelist")
         conexion.execute(text("DELETE FROM reglas WHERE fuente_id = 'cvelist'"))
         for cve, reglas in por_cve.items():
@@ -137,11 +163,15 @@ def _cvelist_completo(conexion) -> str:
 def _cvelist_delta(conexion, url: str) -> None:
     ruta = os.path.join(DATOS, "delta.zip")
     bajar_a_archivo(url, ruta, 500 * MB)
-    for crudo in _registros_zip(ruta):
-        cve, reglas = lectores.leer_cve(json.loads(crudo))
+    interes = _cves_de_interes(conexion)
+    for nombre, crudo in _registros_zip(ruta):
+        registro = json.loads(crudo)
+        cve, reglas = lectores.leer_cve(registro)
         if cve:
-            guardar(conexion, "cvelist", cve,
-                    [r for r in reglas if (r.publicada or "") >= DESDE])
+            reglas = [r for r in reglas if (r.publicada or "") >= DESDE]
+            guardar(conexion, "cvelist", cve, reglas)
+            if reglas or nombre in interes:
+                guardar_detalle(conexion, registro)
     os.remove(ruta)
 
 
@@ -243,12 +273,15 @@ def sincronizar_debian(conexion, marca: dict) -> dict:
 
 def sincronizar_kev(conexion, marca: dict) -> dict:
     filas = [
-        {"c": v["cveID"], "f": v.get("dateAdded")}
+        {"c": v["cveID"], "f": v.get("dateAdded"),
+         "r": v.get("knownRansomwareCampaignUse") == "Known",
+         "w": lectores.cwes_validos(v.get("cwes"))}
         for v in bajar_json(KEV, 50 * MB)["vulnerabilities"] if lectores.es_cve(v.get("cveID"))
     ]
     exigir(filas, 1000, "kev")
     conexion.execute(text("DELETE FROM kev"))
-    conexion.execute(text("INSERT INTO kev VALUES (:c, :f) ON CONFLICT DO NOTHING"), filas)
+    conexion.execute(text("INSERT INTO kev (cve_id, agregada, ransomware, cwes) VALUES (:c, :f, :r, :w) "
+        "ON CONFLICT DO NOTHING"), filas)
     return {}
 
 
@@ -337,6 +370,7 @@ def consultar_cve(conexion, cve: str) -> None:
             "descripcion": str(descripciones[0].get("value", ""))[:4000],
             "fuente": "CVE List",
         }
+        guardar_detalle(conexion, registro)
         _, reglas = lectores.leer_cve(registro)
         if reglas:
             guardar(conexion, "cvelist", cve, reglas)

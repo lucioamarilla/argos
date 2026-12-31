@@ -14,7 +14,7 @@ export function Fuentes() {
           <tbody>{lista.map((f) => (
             <tr key={f.fuente_id}>
               <td>{f.nombre}</td>
-              <td className="mono">{f.ultimo_exito ? new Date(f.ultimo_exito).toLocaleString('es-AR') : 'nunca'}</td>
+              <td className="mono">{f.ultimo_exito ? new Date(f.ultimo_exito).toLocaleString('es-AR', { hourCycle: 'h23' }) : 'nunca'}</td>
               <td className="mono">{f.cobertura_desde ? fecha(f.cobertura_desde) : '—'}</td>
               <td className={f.al_dia ? 'bien-texto' : 'atraso-texto'}>{f.al_dia ? 'Al día' : 'Atrasada'}</td>
             </tr>

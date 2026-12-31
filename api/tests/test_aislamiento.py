@@ -6,7 +6,8 @@ from sqlalchemy.exc import DBAPIError
 
 from app.db import USUARIOS, fijar_empresa, motor
 
-TABLAS = ["empresas", "grupos", "equipos", "programas_instalados", "cola_busquedas"]
+TABLAS = ["empresas", "grupos", "equipos", "programas_instalados", "cola_busquedas",
+          "reportes"]
 
 
 def contar(c, tabla):
@@ -29,6 +30,8 @@ def crear_empresa(c):
         "VALUES (:q, :e, :g, 'id-1', 'PC')",
         "INSERT INTO programas_instalados (empresa_id, equipo_id, nombre_original) VALUES (:e, :q, 'x')",
         "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, 'CVE-2024-0001')",
+        "INSERT INTO reportes (empresa_id, grupo_id, tipo, alcance, creado, datos, pdf) "
+        "VALUES (:e, :g, 'direccion', 'x', now(), '{}', 'x')",
     ):
         c.execute(text(sql), ids)
     return ids
@@ -57,9 +60,14 @@ def test_no_se_puede_modificar_ni_borrar_lo_ajeno(dos, tabla):
     c, a, b = dos
     fijar_empresa(c, b["e"])
     de_a = {"a": a["e"]}
-    cambio = c.execute(text(f"UPDATE {tabla} SET empresa_id = empresa_id WHERE empresa_id = :a"), de_a)
+    cambiar = f"UPDATE {tabla} SET empresa_id = empresa_id WHERE empresa_id = :a"
+    # Un reporte guardado no se modifica: ni el propio.
+    if tabla == "reportes":
+        assert rechazado(c, cambiar, de_a) == "42501"
+    else:
+        assert c.execute(text(cambiar), de_a).rowcount == 0
     borrado = c.execute(text(f"DELETE FROM {tabla} WHERE empresa_id = :a"), de_a)
-    assert (cambio.rowcount, borrado.rowcount) == (0, 0)
+    assert borrado.rowcount == 0
     fijar_empresa(c, a["e"])
     assert contar(c, tabla) == 1
 
@@ -141,7 +149,7 @@ def test_sincronizacion_solo_toca_la_cola(dos, conectar):
     s = conectar(rol="sync")
     s.execute(text("SELECT * FROM cola_busquedas"))
     s.execute(text("UPDATE cola_busquedas SET estado = 'resuelto', resuelta = now()"))
-    for tabla in TABLAS[:-1]:
+    for tabla in (t for t in TABLAS if t != "cola_busquedas"):
         assert rechazado(s, f"SELECT * FROM {tabla}") == "42501"
     assert rechazado(s, "UPDATE cola_busquedas SET cve_id = 'CVE-2024-0002'") == "42501"
     assert rechazado(s, "DELETE FROM cola_busquedas") == "42501"

@@ -55,11 +55,22 @@ export type Cargado = {
   equipos_creados: number; equipos_actualizados: number; equipos_rechazados: string[]
 }
 
-export type Afectado = Ref & { programas: { nombre: string; version: string | null }[] }
+export type Afectado = Ref & {
+  grupo?: string; programas: { nombre: string; version: string | null; corrige?: string | null }[]
+}
+export type Ficha = {
+  descripcion: string | null; publicada: string | null; gravedad: number | null
+  en_kev: boolean; ransomware: boolean | null; kev_agregada: string | null; atacante: string[]
+  correcciones: { programa: string; texto: string }[]
+  de_donde: { nombre: string; ultimo_exito: string | null }[]
+}
+export type Reporte = {
+  reporte_id: string; grupo_id: string | null; tipo: string; alcance: string; creado: string
+}
 export type RespuestaCve = {
   estado: 'encontrada' | 'no_encontrada' | 'buscando' | 'no_lo_se'
   cve: string; motivo?: string; en_kev?: boolean; epss?: number | null; fuentes?: string[]
-  detalle?: { descripcion?: string; publicada?: string | null } | null
+  falta_detalle?: boolean; ficha: Ficha
   impacto: {
     afecta: 'si' | 'no' | 'no_lo_se'; productos: string[]; motivos: string[]
     afectados: Afectado[]; sin_confirmar: Afectado[]

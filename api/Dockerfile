@@ -7,7 +7,17 @@ RUN npm run build
 
 FROM python:3.12-slim AS base
 WORKDIR /srv
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 XDG_CACHE_HOME=/tmp/cache
+# Lo que WeasyPrint necesita del sistema para dibujar el PDF.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+# Las mismas letras que la interfaz, para los reportes.
+COPY --from=web /web/node_modules/@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-700-normal.woff2 \
+    /web/node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2 \
+    /web/node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2 \
+    /web/node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2 \
+    letras/
 COPY api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY api/alembic.ini .

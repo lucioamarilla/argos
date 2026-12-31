@@ -8,9 +8,9 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from functools import cmp_to_key
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 
-from app import evaluacion, versiones
+from app import consecuencias, evaluacion, versiones
 from app.busqueda import cargar_datos
 from app.catalogo import PRODUCTOS, reconocer
 from app.evaluacion import NO_SE, Datos, Programa, evaluar, juzgar_cve, peor
@@ -26,7 +26,7 @@ _PROGRAMAS = ("SELECT programa_id, p.equipo_id, nombre_original, version, origen
               " JOIN equipos e USING (empresa_id, equipo_id)")
 
 
-def _programa(fila) -> Programa:
+def programa_de(fila) -> Programa:
     sistema = " ".join((fila.sistema or "").lower().split())
     if sistema in ("windows 10", "windows 11"):
         sistema = "windows"
@@ -36,7 +36,7 @@ def _programa(fila) -> Programa:
 
 def _evaluar_lote(central: Connection, filas) -> tuple[Datos, dict]:
     """Lee la base central una vez y evalúa cada combinación distinta una sola vez."""
-    programas = {_programa(f) for f in filas}
+    programas = {programa_de(f) for f in filas}
     productos = {que.producto for p in programas if (que := reconocer(p.nombre))}
     # Las reglas de Chrome hacen falta para juzgar un CVE en Edge.
     datos = cargar_datos(central, productos | ({"chrome"} if "edge" in productos else set()))
@@ -49,7 +49,7 @@ def cobertura(central: Connection) -> list[dict]:
     )).mappings()]
 
 
-def _actualizar_a(fallas) -> str | None:
+def actualizar_a(fallas) -> str | None:
     """La versión más alta entre las que corrigen: con esa se cubren las que tienen arreglo."""
     topes = [f for f in fallas if f.corrige]
     if not topes:
@@ -66,7 +66,7 @@ def _ficha_programa(fila, resultado, maximo: int | None = None) -> dict:
     ficha.update(programa_id=fila.programa_id, equipo_id=fila.equipo_id,
                  nombre=fila.nombre_original, origen=fila.origen,
                  producto_nombre=PRODUCTOS.get(resultado.producto),
-                 actualizar_a=_actualizar_a(resultado.fallas),
+                 actualizar_a=actualizar_a(resultado.fallas),
                  sin_correccion=sum(not f.corrige for f in resultado.fallas),
                  fallas_total=len(resultado.fallas),
                  kev_total=sum(f.en_kev for f in resultado.fallas),
@@ -100,7 +100,7 @@ def estado_programa(central: Connection, usuarios: Connection, programa_id) -> d
     if fila is None:
         return None
     _, resultados = _evaluar_lote(central, [fila])
-    return _ficha_programa(fila, resultados[_programa(fila)]) | {"cobertura": cobertura(central)}
+    return _ficha_programa(fila, resultados[programa_de(fila)]) | {"cobertura": cobertura(central)}
 
 
 def estado_equipo(central: Connection, usuarios: Connection, equipo_id) -> dict | None:
@@ -112,7 +112,7 @@ def estado_equipo(central: Connection, usuarios: Connection, equipo_id) -> dict 
         text(_PROGRAMAS + " WHERE p.equipo_id = :id ORDER BY nombre_original"),
         {"id": equipo_id}).all()
     _, resultados = _evaluar_lote(central, filas)
-    propios = [(f, resultados[_programa(f)]) for f in filas]
+    propios = [(f, resultados[programa_de(f)]) for f in filas]
     propios.sort(key=lambda par: ESTADOS.index(par[1].estado))
     ficha = _ficha_equipo(equipo, propios)
     ficha["programas"] = [_ficha_programa(f, r, maximo=20) for f, r in propios]
@@ -122,14 +122,14 @@ def estado_equipo(central: Connection, usuarios: Connection, equipo_id) -> dict 
     return ficha
 
 
-def _resumir(equipos, filas, resultados, grupos: dict) -> dict:
+def resumen_de(equipos, filas, resultados, grupos: dict) -> dict:
     """Totales, fichas y qué actualizar para un conjunto de equipos ya evaluado."""
     por_equipo: dict = {}
     fallas: dict = {}          # cve -> (falla, equipos afectados)
     acciones: dict = {}        # producto -> (estados, equipos)
     no_reconocidos: Counter = Counter()
     for fila in filas:
-        r = resultados[_programa(fila)]
+        r = resultados[programa_de(fila)]
         por_equipo.setdefault(fila.equipo_id, []).append((fila, r))
         if r.producto is None:
             no_reconocidos[fila.nombre_original] += 1
@@ -167,30 +167,34 @@ def _resumir(equipos, filas, resultados, grupos: dict) -> dict:
     }
 
 
-def resumen_grupo(central: Connection, usuarios: Connection, grupo_id) -> dict | None:
-    grupo = usuarios.execute(
-        text("SELECT grupo_id, nombre FROM grupos WHERE grupo_id = :id"),
-        {"id": grupo_id}).first()
-    if grupo is None:
-        return None
+def evaluar_alcance(central: Connection, usuarios: Connection, grupo_id=None):
+    """(equipos, programas, resultados, grupos) de un grupo o de toda la empresa."""
+    grupos = dict(usuarios.execute(text("SELECT grupo_id, nombre FROM grupos ORDER BY nombre")).all())
+    donde = {"equipos": "", "programas": ""}
+    if grupo_id is not None:
+        donde = {"equipos": " WHERE grupo_id = :id", "programas": " WHERE e.grupo_id = :id"}
     equipos = usuarios.execute(
-        text(_EQUIPOS + " WHERE grupo_id = :id ORDER BY nombre, identificador"),
+        text(_EQUIPOS + donde["equipos"] + " ORDER BY nombre, identificador"),
         {"id": grupo_id}).all()
     filas = usuarios.execute(
-        text(_PROGRAMAS + " WHERE e.grupo_id = :id"), {"id": grupo_id}).all()
+        text(_PROGRAMAS + donde["programas"] + " ORDER BY nombre_original"), {"id": grupo_id}).all()
     _, resultados = _evaluar_lote(central, filas)
-    return {"grupo_id": grupo.grupo_id, "nombre": grupo.nombre,
-            **_resumir(equipos, filas, resultados, {grupo.grupo_id: grupo.nombre}),
+    return equipos, filas, resultados, grupos
+
+
+def resumen_grupo(central: Connection, usuarios: Connection, grupo_id) -> dict | None:
+    equipos, filas, resultados, grupos = evaluar_alcance(central, usuarios, grupo_id)
+    if grupo_id not in grupos:
+        return None
+    return {"grupo_id": grupo_id, "nombre": grupos[grupo_id],
+            **resumen_de(equipos, filas, resultados, grupos),
             "cobertura": cobertura(central)}
 
 
 def resumen_empresa(central: Connection, usuarios: Connection) -> dict:
     """Todos los equipos evaluados una sola vez, con el total de cada grupo."""
-    grupos = dict(usuarios.execute(text("SELECT grupo_id, nombre FROM grupos ORDER BY nombre")).all())
-    equipos = usuarios.execute(text(_EQUIPOS + " ORDER BY nombre, identificador")).all()
-    filas = usuarios.execute(text(_PROGRAMAS)).all()
-    _, resultados = _evaluar_lote(central, filas)
-    total = _resumir(equipos, filas, resultados, grupos)
+    equipos, filas, resultados, grupos = evaluar_alcance(central, usuarios)
+    total = resumen_de(equipos, filas, resultados, grupos)
     fichas = total.pop("equipos")
     total["grupos"] = []
     for grupo_id, nombre in grupos.items():
@@ -200,6 +204,79 @@ def resumen_empresa(central: Connection, usuarios: Connection) -> dict:
             "grupo_id": grupo_id, "nombre": nombre, "equipos_total": len(propias),
             "por_estado": {e: cuenta[e] for e in ESTADOS}})
     return total | {"cobertura": cobertura(central)}
+
+
+def detalles(central: Connection, cves) -> dict[str, dict]:
+    """Lo que se sabe de cada CVE: detalle de CVE List y datos de CISA KEV."""
+    lista = list(cves) or [""]
+    salida = {c: {"descripcion": None, "cwes": [], "gravedad": None, "publicada": None,
+                  "en_kev": False, "ransomware": None, "kev_agregada": None} for c in lista}
+    for f in central.execute(text(
+        "SELECT cve_id, descripcion, cwes, gravedad, publicada FROM detalles WHERE cve_id IN :c"
+    ).bindparams(bindparam("c", expanding=True)), {"c": lista}):
+        salida[f.cve_id].update(
+            descripcion=f.descripcion, cwes=list(f.cwes), gravedad=f.gravedad,
+            publicada=f.publicada.isoformat() if f.publicada else None)
+    for f in central.execute(text(
+        "SELECT cve_id, agregada, ransomware, cwes FROM kev WHERE cve_id IN :c"
+    ).bindparams(bindparam("c", expanding=True)), {"c": lista}):
+        d = salida[f.cve_id]
+        d.update(en_kev=True, ransomware=f.ransomware,
+                 kev_agregada=f.agregada.isoformat() if f.agregada else None,
+                 cwes=list(dict.fromkeys(d["cwes"] + list(f.cwes or []))))
+    return salida
+
+
+def _correcciones(central: Connection, cve: str) -> list[dict]:
+    """Qué versión corrige, por programa y distribución, según las reglas guardadas."""
+    casos: dict = {}
+    for r in central.execute(text(
+        "SELECT producto, ecosistema, paquete, tipo, hasta, hasta_incluye FROM reglas "
+        "WHERE cve_id = :c ORDER BY producto, ecosistema NULLS FIRST, paquete, hasta"), {"c": cve}):
+        nombre = PRODUCTOS.get(r.producto, r.producto)
+        if r.ecosistema:
+            sistema, version = r.ecosistema.split(":")
+            nombre += f" en {sistema.capitalize()} {version} (paquete {r.paquete})"
+        elif r.paquete in ("esr", "classic"):
+            nombre += " ESR" if r.paquete == "esr" else " (rama clásica)"
+        corrige, despues, estado = casos.setdefault(nombre, (set(), set(), set()))
+        if r.tipo in ("corregida", "rango") and r.hasta:
+            (despues if r.hasta_incluye else corrige).add(r.hasta)
+        else:
+            estado.add(r.tipo)
+    salida = []
+    for nombre, (corrige, despues, estado) in casos.items():
+        if corrige:
+            texto = "Actualizar a " + " o ".join(sorted(corrige, key=_orden)) + " o posterior"
+        elif despues:
+            texto = "Actualizar a una versión posterior a " + max(despues, key=_orden)
+        elif estado == {"no_afecta"}:
+            texto = "No está afectado"
+        elif "sin_corregir" in estado:
+            texto = "Sin corrección publicada"
+        else:
+            texto = "La fuente no dice qué versión la corrige"
+        salida.append({"programa": nombre, "texto": texto})
+    return salida
+
+
+def _orden(version: str):
+    return versiones.numerica(version) or (), version
+
+
+def ficha_falla(central: Connection, cve: str) -> dict:
+    d = detalles(central, [cve])[cve]
+    fuentes = [dict(f) for f in central.execute(text(
+        "SELECT f.nombre, f.ultimo_exito FROM fuentes f WHERE f.fuente_id IN "
+        "(SELECT fuente_id FROM reglas WHERE cve_id = :c) "
+        "OR (f.fuente_id = 'kev' AND :k) OR (f.fuente_id = 'cvelist' AND :d) ORDER BY f.nombre"),
+        {"c": cve, "k": d["en_kev"], "d": d["descripcion"] is not None}).mappings()]
+    return d | {
+        "atacante": consecuencias.de_kev(d["en_kev"], d["ransomware"])
+        + (consecuencias.frases(d["cwes"]) or [consecuencias.SIN_TIPO]),
+        "correcciones": _correcciones(central, cve),
+        "de_donde": fuentes,
+    }
 
 
 def estado_fuentes(central: Connection) -> list[dict]:
@@ -227,18 +304,22 @@ def impacto_cve(central: Connection, usuarios: Connection, cve: str) -> dict:
     datos, resultados = _evaluar_lote(central, filas)
     por_equipo: dict = {}
     for fila in filas:
-        programa = _programa(fila)
+        programa = programa_de(fila)
         juicio = juzgar_cve(programa, resultados[programa], datos, cve)
         por_equipo.setdefault(fila.equipo_id, []).append((juicio, fila))
 
+    grupos = dict(usuarios.execute(text("SELECT grupo_id, nombre FROM grupos")).all())
     for equipo in equipos:
         propios = por_equipo.get(equipo.equipo_id, [])
-        base = {"equipo_id": equipo.equipo_id, "nombre": equipo.nombre}
+        base = {"equipo_id": equipo.equipo_id, "nombre": equipo.nombre,
+                "grupo": grupos.get(equipo.grupo_id)}
         afectan = [f for j, f in propios if j == "afecta"]
         dudosos = [f for j, f in propios if j == NO_SE]
         if afectan:
             respuesta["afectados"].append(base | {"programas": [
-                {"nombre": f.nombre_original, "version": f.version} for f in afectan]})
+                {"nombre": f.nombre_original, "version": f.version,
+                 "corrige": next((x.corrige for x in resultados[programa_de(f)].fallas
+                                  if x.cve == cve), None)} for f in afectan]})
         elif dudosos or not propios:
             respuesta["sin_confirmar"].append(base | {"programas": [
                 {"nombre": f.nombre_original, "version": f.version} for f in dudosos]})

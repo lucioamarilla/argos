@@ -47,7 +47,11 @@ def buscar(central: Connection, usuarios: Connection, empresa_id, cve: str) -> d
         epss = central.execute(
             text("SELECT probabilidad FROM epss WHERE cve_id = :c"), {"c": cve}
         ).scalar()
+        # Los CVE que llegaron por una distribución pueden no tener detalle todavía.
+        falta = guardada is None and central.execute(
+            text("SELECT 1 FROM detalles WHERE cve_id = :c"), {"c": cve}).first() is None
         return {
+            "falta_detalle": falta and _encolar(usuarios, empresa_id, cve, ahora),
             "estado": "encontrada", "cve": cve, "fuentes": vigentes,
             "detalle": guardada.datos if guardada else None,
             "en_kev": kev is not None, "epss": epss,
@@ -55,14 +59,21 @@ def buscar(central: Connection, usuarios: Connection, empresa_id, cve: str) -> d
     if guardada:
         return {"estado": "no_encontrada", "cve": cve, "consultada": guardada.consultada}
 
+    if _encolar(usuarios, empresa_id, cve, ahora):
+        return {"estado": "buscando", "cve": cve}
+    return {"estado": "no_lo_se", "cve": cve, "motivo": "No se pudo consultar la fuente"}
+
+
+def _encolar(usuarios: Connection, empresa_id, cve: str, ahora: datetime) -> bool:
+    """Deja el pedido para la sincronización. False si acaba de fallar."""
     ultima = usuarios.execute(text(
         "SELECT estado, resuelta FROM cola_busquedas WHERE cve_id = :c "
         "ORDER BY creada DESC LIMIT 1"
     ), {"c": cve}).first()
     if ultima and ultima.estado == "error" and (ahora - ultima.resuelta).total_seconds() < 300:
-        return {"estado": "no_lo_se", "cve": cve, "motivo": "No se pudo consultar la fuente"}
+        return False
     usuarios.execute(text(
         "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, :c) "
         "ON CONFLICT (empresa_id, cve_id) WHERE estado = 'pendiente' DO NOTHING"
     ), {"e": empresa_id, "c": cve})
-    return {"estado": "buscando", "cve": cve}
+    return True

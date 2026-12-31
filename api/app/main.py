@@ -1,8 +1,11 @@
+import json
 import logging
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from functools import cache
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -11,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import carga, consultas
+from app import carga, consultas, reportes
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
 from app.lectores import es_cve
@@ -177,7 +180,53 @@ def cve(empresa_id: uuid.UUID, cve: str):
         raise HTTPException(422, "No es un identificador CVE válido")
     with de_empresa(empresa_id) as (central, usuarios):
         return buscar(central, usuarios, empresa_id, cve) | {
-            "impacto": consultas.impacto_cve(central, usuarios, cve)}
+            "impacto": consultas.impacto_cve(central, usuarios, cve),
+            "ficha": consultas.ficha_falla(central, cve)}
+
+
+class ReportePedido(BaseModel):
+    tipo: Literal["direccion", "peligros", "equipos"]
+    grupo_id: uuid.UUID | None = None
+
+
+@app.post("/empresas/{empresa_id}/reportes", status_code=201)
+def crear_reporte(empresa_id: uuid.UUID, pedido: ReportePedido):
+    with de_empresa(empresa_id) as (central, usuarios):
+        datos = reportes.armar(central, usuarios, pedido.tipo, pedido.grupo_id,
+                               datetime.now(timezone.utc))
+        _o_404(datos, "el grupo")
+        reporte_id = usuarios.execute(text(
+            "INSERT INTO reportes (empresa_id, grupo_id, tipo, alcance, creado, datos, pdf) "
+            "VALUES (:e, :g, :t, :a, :c, CAST(:d AS jsonb), :p) RETURNING reporte_id"
+        ), {"e": empresa_id, "g": pedido.grupo_id, "t": pedido.tipo,
+            "a": datos["grupo"] or "Toda la empresa", "c": datos["creado"],
+            "d": json.dumps(datos, default=str),
+            "p": reportes.a_pdf(reportes.a_html(datos))}).scalar_one()
+    return {"reporte_id": reporte_id}
+
+
+@app.get("/empresas/{empresa_id}/reportes")
+def listar_reportes(empresa_id: uuid.UUID):
+    with de_empresa(empresa_id) as (_, usuarios):
+        return [dict(f) for f in usuarios.execute(text(
+            "SELECT reporte_id, grupo_id, tipo, alcance, creado FROM reportes "
+            "ORDER BY creado DESC LIMIT 100")).mappings()]
+
+
+@app.get("/empresas/{empresa_id}/reportes/{reporte_id}.pdf")
+def descargar_reporte(empresa_id: uuid.UUID, reporte_id: uuid.UUID, ver: bool = False):
+    """El PDF guardado, byte por byte. Con ?ver=true se abre en el navegador."""
+    with de_empresa(empresa_id) as (_, usuarios):
+        fila = usuarios.execute(text(
+            "SELECT tipo, creado, pdf FROM reportes WHERE reporte_id = :id"),
+            {"id": reporte_id}).first()
+    if fila is None:
+        raise HTTPException(404, "No existe el reporte")
+    modo = "inline" if ver else "attachment"
+    nombre = f"argos-{fila.tipo}-{fila.creado.astimezone(reportes.ZONA):%Y-%m-%d-%H%M}.pdf"
+    return Response(bytes(fila.pdf), media_type="application/pdf", headers={
+        "Content-Disposition": f'{modo}; filename="{nombre}"', "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store"})
 
 
 # La interfaz compilada. Va al final: las rutas de arriba tienen prioridad.

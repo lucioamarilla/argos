@@ -1,9 +1,8 @@
 # Progreso de Argos
 
 ## Estado
-**Fase 1 (etapas 1 a 4) terminada. Etapa 5 (revisión) hecha el 31/12/2026, esperando aprobación.**
-Fase 2: `docs/diseno/prompt-argos-fase2.md`. Sigue la etapa 6 (detalle de falla y reporte PDF).
-Interfaz y API: http://127.0.0.1:8000
+**Fase 2 en curso. El usuario pidió (31/12/2026) seguir hasta el final sin frenar entre etapas.**
+Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 y 6 hechas.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
@@ -45,6 +44,16 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Recorrido en Chrome sin ventana (25 pantallas, 1440 y 390 px): sin errores ni desbordes.
   La extensión de Chrome no estaba conectada: falta que el usuario lo mire en su navegador.
 - Las capturas de las pantallas nuevas parecen estar en `docs/diseno/Argos v2.pdf` (revisar por etapa).
+
+## Etapa 6: detalle de falla y reportes
+- "¿Nos afecta?" es también el detalle: qué es, qué podría pasar, qué versión corrige, equipos, fuentes y fechas.
+- `detalles` (descripción, CWE, CVSS) sale de CVE List; KEV suma ransomware. Frases fijas en `app/consecuencias.py`.
+- Tres reportes PDF (`app/reportes.py`, plantilla en `app/plantillas/`), guardados en `reportes` con RLS.
+- Dependencias nuevas: `weasyprint` (la pide la especificación) y `jinja2` (plantilla con escape automático).
+- Comprobado con la empresa de 100 PC: números iguales a la pantalla, páginas revisadas como imagen.
+- "Peligros" lista todas las de KEV y las 30 siguientes, no las 7.000: dice cuántas quedan afuera.
+- Sin "Marcar como corregida" (está en el diseño): pondría en verde una PC sin inventario que lo pruebe.
+- Las descripciones de las fallas quedan en inglés: no se usa modelo de lenguaje.
 
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).

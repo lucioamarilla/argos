@@ -46,7 +46,10 @@ export function Grupo({ empresa, grupo }: { empresa: string; grupo: string }) {
     <>
       <p className="migas"><a href={`#/e/${empresa}/grupos`}>grupos</a> / {resumen.datos?.nombre}</p>
       <Carga de={resumen}>{(r) => <>
-        <h1>{r.nombre}</h1>
+        <div className="cabecera">
+          <h1>{r.nombre}</h1>
+          <a className="boton" href={`#/e/${empresa}/reportes/${grupo}`}>Reporte del grupo</a>
+        </div>
         <p className="suave">{resumir(r.por_estado)}
           {r.sin_soporte > 0 && ` · ${r.sin_soporte} con sistema sin soporte`}</p>
         <AvisoFuentes fuentes={r.cobertura} />

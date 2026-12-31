@@ -89,6 +89,40 @@ def leer_cve(registro: dict) -> tuple[str | None, list[Regla]]:
     return cve, list(dict.fromkeys(reglas))
 
 
+_CWE = re.compile(r"CWE-\d{1,5}")
+
+
+def leer_detalle(registro: dict) -> dict | None:
+    """Descripción, CWE y gravedad de un registro publicado. Lo que no está queda vacío."""
+    meta = registro.get("cveMetadata") or {}
+    if not es_cve(meta.get("cveId")) or meta.get("state") != "PUBLISHED":
+        return None
+    contenedores = registro.get("containers") or {}
+    todos = [contenedores.get("cna") or {}, *(contenedores.get("adp") or [])]
+    descripcion = next(
+        (str(d["value"])[:4000] for d in todos[0].get("descriptions") or [] if d.get("value")), None)
+    cwes = [
+        d["cweId"] for c in todos for p in c.get("problemTypes") or []
+        for d in p.get("descriptions") or []
+        if isinstance(d.get("cweId"), str) and _CWE.fullmatch(d["cweId"])
+    ]
+    # CVSS más nuevo que haya; el del fabricante antes que el de CISA.
+    gravedad = next((
+        float(n) for clave in ("cvssV4_0", "cvssV3_1", "cvssV3_0") for c in todos
+        for m in c.get("metrics") or []
+        if isinstance(n := (m.get(clave) or {}).get("baseScore"), (int, float)) and 0 <= n <= 10
+    ), None)
+    return {
+        "cve": meta["cveId"], "descripcion": descripcion, "cwes": list(dict.fromkeys(cwes))[:20],
+        "gravedad": gravedad,
+        "publicada": (_texto(meta.get("datePublished"), 40) or "")[:10] or None,
+    }
+
+
+def cwes_validos(valores) -> list[str]:
+    return [v for v in valores or [] if isinstance(v, str) and _CWE.fullmatch(v)][:20]
+
+
 # ---------- NVD (respaldo) ----------
 
 _CPE = {

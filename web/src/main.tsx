@@ -13,6 +13,7 @@ import { Fuentes } from './fuentes'
 import { Grupo, Grupos } from './grupos'
 import { Inicio } from './inicio'
 import { Pc } from './pc'
+import { Reportes } from './reporte'
 
 const GUARDADA = 'argos.empresa'
 
@@ -84,6 +85,7 @@ function App() {
     // La clave fuerza a empezar de cero al cambiar de empresa.
     if (pagina === 'grupos') return detalle ? <Grupo key={detalle} empresa={e} grupo={detalle} /> : <Grupos key={e} empresa={e} />
     if (pagina === 'pc' && detalle) return <Pc key={detalle} empresa={e} equipo={detalle} />
+    if (pagina === 'reportes') return <Reportes key={e + detalle} empresa={e} grupo={detalle} />
     if (pagina === 'cargar') return <Cargar key={e} empresa={empresa} />
     if (pagina === 'cve') return <Cve key={e} empresa={e} cve={detalle} />
     return <Inicio key={e} empresa={e} />
@@ -97,6 +99,7 @@ function App() {
           {enlace('inicio', 'Inicio')}
           {enlace('grupos', 'Grupos')}
           {enlace('cve', '¿Nos afecta?')}
+          {enlace('reportes', 'Reportes')}
           {enlace('fuentes', 'Fuentes', '#/fuentes')}
         </nav>}
         {empresa && <div className="derecha">
