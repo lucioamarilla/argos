@@ -80,8 +80,8 @@ def _o_404(ficha: dict | None, que: str) -> dict:
     return ficha
 
 
-# Todo lo que cuelga de acá exige sesión. Afuera quedan /salud, entrar, pedir acceso,
-# elegir clave con un enlace y la interfaz.
+# Todo lo que cuelga de acá exige sesión. Afuera quedan /salud, entrar, crear cuenta
+# y la interfaz.
 api = APIRouter(dependencies=[Depends(actual)])
 
 
@@ -249,7 +249,6 @@ def script(sistema: Literal["linux", "windows"]):
 
 app.include_router(sesiones.router)
 app.include_router(solicitudes.publico)
-app.include_router(solicitudes.revision)
 app.include_router(api)
 
 # La interfaz compilada. Va al final: las rutas de arriba tienen prioridad.

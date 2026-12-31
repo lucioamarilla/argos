@@ -29,7 +29,6 @@ class Sesion:
     nombre: str
     rol: str
     debe_cambiar: bool
-    revisor: bool = False
 
 
 def _transaccion():
@@ -51,7 +50,7 @@ def actual(pedido: Request) -> Sesion:
     with _transaccion() as usuarios:
         fijar_empresa(usuarios, empresa_id)
         c = usuarios.execute(text(
-            "SELECT c.correo, c.nombre, c.rol, c.debe_cambiar, c.revisor, e.nombre AS empresa FROM cuentas c "
+            "SELECT c.correo, c.nombre, c.rol, c.debe_cambiar, e.nombre AS empresa FROM cuentas c "
             "JOIN empresas e USING (empresa_id) "
             "WHERE c.cuenta_id = :i AND c.activa AND c.version = :v"
         ), {"i": cuenta_id, "v": version}).first()
@@ -60,7 +59,7 @@ def actual(pedido: Request) -> Sesion:
         raise HTTPException(401, "Hay que entrar de nuevo")
     if c.debe_cambiar and pedido.url.path not in _LIBRES_CON_CLAVE_PROVISORIA:
         raise HTTPException(403, "Primero cambiá la clave provisoria")
-    return Sesion(cuenta_id, empresa_id, c.empresa, c.correo, c.nombre, c.rol, c.debe_cambiar, c.revisor)
+    return Sesion(cuenta_id, empresa_id, c.empresa, c.correo, c.nombre, c.rol, c.debe_cambiar)
 
 
 def administrador(sesion: Sesion = Depends(actual)) -> Sesion:
@@ -69,15 +68,15 @@ def administrador(sesion: Sesion = Depends(actual)) -> Sesion:
     return sesion
 
 
-def _abrir(pedido: Request, cuenta_id, empresa_id, version: int) -> None:
+def abrir(pedido: Request, cuenta_id, empresa_id, version: int) -> None:
     pedido.session.clear()
     pedido.session.update(u=str(cuenta_id), e=str(empresa_id), v=version,
                           csrf=secrets.token_urlsafe(32))
 
 
-def _quien(sesion: Sesion, pedido: Request) -> dict:
+def quien(sesion: Sesion, pedido: Request) -> dict:
     return {"empresa": sesion.empresa, "correo": sesion.correo, "nombre": sesion.nombre,
-            "rol": sesion.rol, "debe_cambiar": sesion.debe_cambiar, "revisor": sesion.revisor,
+            "rol": sesion.rol, "debe_cambiar": sesion.debe_cambiar,
             "csrf": pedido.session["csrf"]}
 
 
@@ -99,8 +98,8 @@ def entrar(entrada: Entrada, pedido: Request):
         raise HTTPException(429, _FRENADO) from None
     if cuenta is None:
         raise HTTPException(401, "El correo o la clave no son correctos")
-    _abrir(pedido, cuenta.cuenta_id, cuenta.empresa_id, cuenta.version)
-    return _quien(actual_sin_comprobante(pedido), pedido)
+    abrir(pedido, cuenta.cuenta_id, cuenta.empresa_id, cuenta.version)
+    return quien(actual_sin_comprobante(pedido), pedido)
 
 
 def actual_sin_comprobante(pedido: Request) -> Sesion:
@@ -111,7 +110,7 @@ def actual_sin_comprobante(pedido: Request) -> Sesion:
 
 @router.get("/sesion")
 def quien_soy(pedido: Request, sesion: Sesion = Depends(actual)):
-    return _quien(sesion, pedido)
+    return quien(sesion, pedido)
 
 
 @router.delete("/sesion", status_code=204)
@@ -144,9 +143,9 @@ def cambiar_mi_clave(claves: Claves, pedido: Request, sesion: Sesion = Depends(a
             version = cuentas.cambiar_clave(usuarios, sesion.cuenta_id, claves.nueva)
         except cuentas.Invalido as error:
             raise HTTPException(422, str(error)) from None
-    _abrir(pedido, sesion.cuenta_id, sesion.empresa_id, version)
+    abrir(pedido, sesion.cuenta_id, sesion.empresa_id, version)
     sesion.debe_cambiar = False
-    return _quien(sesion, pedido)
+    return quien(sesion, pedido)
 
 
 @router.get("/usuarios")

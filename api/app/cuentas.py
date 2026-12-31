@@ -2,7 +2,6 @@
 
     docker compose exec api python -m app.cuentas crear-admin "Empresa" correo@dominio "Nombre"
     docker compose exec api python -m app.cuentas cambiar-clave correo@dominio
-    docker compose exec api python -m app.cuentas hacer-revisor correo@dominio
 """
 import getpass
 import re
@@ -158,18 +157,6 @@ def main(argumentos: list[str]) -> None:
                     fijar_empresa(c, cuenta.empresa_id)
                     cambiar_clave(c, cuenta.cuenta_id, clave)
                 print("Clave cambiada.")
-            case ["hacer-revisor", correo]:
-                correo = normalizar(correo)
-                with api.begin() as c:
-                    c.execute(text("SELECT set_config('app.correo', :c, true)"), {"c": correo})
-                    cuenta = c.execute(text("SELECT cuenta_id, empresa_id FROM cuentas "
-                                            "WHERE correo = :c"), {"c": correo}).first()
-                    if cuenta is None:
-                        raise Invalido("No hay una cuenta con ese correo")
-                    fijar_empresa(c, cuenta.empresa_id)
-                    c.execute(text("UPDATE cuentas SET revisor = true WHERE cuenta_id = :i"),
-                              {"i": cuenta.cuenta_id})
-                print(f"Listo: {correo} revisa las solicitudes de acceso.")
             case _:
                 sys.exit(__doc__)
     except Invalido as error:

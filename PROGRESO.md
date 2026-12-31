@@ -6,22 +6,19 @@ así que ninguna etapa de la 7 en adelante está revisada por él.
 Cómo instalar y usar, límites y lo que falta antes de usarlo en serio: `README.md`.
 
 ## Fase 3
-Plan aprobado: 12 registro con aprobación; 13 claves, códigos por correo y equipos; 14 idiomas (es, en,
+Plan: 12 registro con código por correo; 13 claves, códigos por correo y equipos; 14 idiomas (es, en,
 pt); 15 animaciones; 16 hosting gratis (Oracle Always Free + DuckDNS + Caddy; plan B, la PC con un túnel).
 Se frena al final de cada etapa.
 
-## Etapa 12: registro con aprobación (terminada, falta que la apruebes)
-- `app/solicitudes.py`: solicitar → código de 6 dígitos (10 min, 5 intentos) → aviso al revisor →
-  aprobar o rechazar → enlace de 72 h y un solo uso para elegir la clave. Migración 0008.
-- Revisor: marca en la cuenta, solo por consola (`python -m app.cuentas hacer-revisor`).
-- Aprobar siempre crea una empresa nueva; si el nombre ya existe, no deja.
-- `app/correo.py` usa `smtplib`. Sin configurar, el registro queda apagado.
-- Dependencia nueva solo para desarrollo: la imagen `axllent/mailpit`, buzón de prueba (perfil `correo`).
-- Corregido al probarlo el usuario: elegir la clave cierra la sesión que hubiera en ese navegador.
-- Modelo confirmado: cada solicitud aprobada es una empresa con su administrador, que solo crea cuentas de
-  lectura (ya aplicado; no puede crear ni tocar administradores).
-- 210 tests. Circuito completo corrido con SMTP real contra Mailpit; pantallas revisadas en Chrome sin ventana.
-- Falta: el correo de revisión y la cuenta de envío (usuario); probar con un proveedor real.
+## Etapa 12: crear cuenta (terminada, falta que la apruebes)
+- El usuario descartó la aprobación por una cuenta central: **no hay revisor**.
+- `app/solicitudes.py`: datos → código de 6 dígitos (10 min, 5 intentos) → elegir clave (30 min) →
+  empresa nueva con su administrador, ya adentro. Migraciones 0008 y 0009.
+- Nunca suma a alguien a una empresa que ya existe.
+- El administrador solo crea cuentas de lectura.
+- `app/correo.py` usa `smtplib`. Sin configurar, no se puede crear cuentas.
+- Buzón de prueba: imagen `axllent/mailpit` (perfil `correo`), solo desarrollo.
+- Falta: cuenta de envío real (usuario) para que los códigos lleguen a casillas de verdad.
 - Para el hosting: detrás de Caddy hay que leer la IP real, o el tope por IP es uno solo para todos.
 
 ## Formato de carga (aprobado)

@@ -112,23 +112,17 @@ una sola vez en pantalla. Si alguien no puede entrar:
 docker compose exec api python -m app.cuentas cambiar-clave yo@ejemplo.com
 ```
 
-## Solicitar acceso
+## Crear cuenta
 
-Una empresa nueva puede pedir acceso desde la entrada. No se crea ninguna cuenta: la persona confirma
-su correo con un código, te llega un aviso, lo aprobás o rechazás en «Solicitudes» y recién ahí recibe
-un enlace (72 horas, un solo uso) para elegir su clave. Aprobar crea una empresa nueva: nunca suma a
-nadie a una que ya existe.
+Desde la entrada, cualquiera puede crear la cuenta de su empresa: pide un código a su correo, lo
+confirma y elige la clave ahí mismo. No interviene nadie más. Queda como administrador de una empresa
+nueva; no puede sumarse a una que ya existe.
 
-Para activarlo completá en `.env` las variables de correo (ver `.env.example`) y marcá tu cuenta:
+Para activarlo completá en `.env` las variables de correo (ver `.env.example`).
 
-```sh
-docker compose up -d --wait
-docker compose exec api python -m app.cuentas hacer-revisor yo@ejemplo.com
-```
-
-Para probarlo sin mandar correos reales, en `.env` poné `ARGOS_URL=http://127.0.0.1:8000`,
-`ARGOS_SMTP_HOST=correo`, `ARGOS_SMTP_PUERTO=1025`, `ARGOS_SMTP_SEGURIDAD=no` y dos direcciones
-cualesquiera en `ARGOS_CORREO_ORIGEN` y `ARGOS_CORREO_REVISION`. Después:
+Para probarlo sin mandar correos reales, en `.env` poné `ARGOS_SMTP_HOST=correo`,
+`ARGOS_SMTP_PUERTO=1025`, `ARGOS_SMTP_SEGURIDAD=no` y una dirección cualquiera en
+`ARGOS_CORREO_ORIGEN`. Después:
 
 ```sh
 docker compose --profile correo up -d --wait
@@ -251,7 +245,7 @@ Dentro de `api/app/`:
 - El historial anota al cargar equipos y al abrirlo después de una actualización de fuentes.
 - Probado con hasta 190 equipos. Cada pantalla vuelve a evaluar todo: con miles de equipos Linux va a
   ser lenta y gastar mucha memoria.
-- El tope de solicitudes es por dirección de red y en memoria. Detrás de un proxy todos comparten la
+- El tope de cuentas nuevas es por dirección de red y en memoria. Detrás de un proxy todos comparten la
   misma dirección hasta que se configure.
 - Cualquiera que sepa tu correo puede bloquearte 15 minutos fallando la clave a propósito.
 - Un administrador puede enterarse de que un correo ya tiene cuenta en otra empresa.

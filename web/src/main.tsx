@@ -5,7 +5,7 @@ import '@fontsource/inter/400.css'
 import '@fontsource/inter/600.css'
 import '@fontsource/jetbrains-mono/400.css'
 import './estilos.css'
-import { CambiarClave, ClaveNueva, Entrar, Solicitar } from './acceso'
+import { CambiarClave, CrearCuenta, Entrar } from './acceso'
 import { pedir, type Sesion } from './api'
 import { Cargar } from './cargar'
 import { Logo } from './comunes'
@@ -16,7 +16,6 @@ import { Historial } from './historial'
 import { Inicio } from './inicio'
 import { Pc } from './pc'
 import { Reportes } from './reporte'
-import { Solicitudes } from './solicitudes'
 import { Usuarios } from './usuarios'
 
 function usarRuta() {
@@ -48,10 +47,8 @@ function App() {
     fijar(null)
   }
 
-  // El enlace del correo funciona haya o no una sesión abierta.
-  if (pagina === 'clave-nueva' && detalle) return <main><ClaveNueva key={detalle} token={detalle} /></main>
   if (sesion === undefined) return <main><p className="suave" role="status">Mirando…</p></main>
-  if (sesion === null) return <main>{pagina === 'solicitar' ? <Solicitar /> : <Entrar alEntrar={fijar} />}</main>
+  if (sesion === null) return <main>{pagina === 'registro' ? <CrearCuenta alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : <Entrar alEntrar={fijar} />}</main>
 
   const admin = sesion.rol === 'administrador'
   const seccion = pagina === 'pc' ? 'grupos' : pagina
@@ -66,7 +63,6 @@ function App() {
     if (pagina === 'reportes') return <Reportes key={detalle} grupo={detalle} />
     if (pagina === 'cargar' && admin) return <Cargar empresa={sesion!.empresa} />
     if (pagina === 'usuarios' && admin) return <Usuarios />
-    if (pagina === 'solicitudes' && sesion!.revisor) return <Solicitudes />
     if (pagina === 'clave') return <CambiarClave provisoria={false} alCambiar={fijar} />
     if (pagina === 'cve') return <Cve cve={detalle} />
     if (pagina === 'fuentes') return <Fuentes puedeActualizar={admin} />
@@ -85,7 +81,6 @@ function App() {
           {enlace('reportes', 'Reportes')}
           {enlace('fuentes', 'Fuentes')}
           {admin && enlace('usuarios', 'Usuarios')}
-          {sesion.revisor && enlace('solicitudes', 'Solicitudes')}
         </nav>}
         <div className="derecha">
           <span className="quien"><strong>{sesion.empresa}</strong><small><a href="#/clave">{sesion.nombre}</a> · <button className="enlace" onClick={salir}>Salir</button></small></span>

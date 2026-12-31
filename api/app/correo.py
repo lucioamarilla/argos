@@ -14,18 +14,7 @@ def _v(nombre: str) -> str:
 
 
 def configurado() -> bool:
-    return all(_v(n) for n in ("ARGOS_SMTP_HOST", "ARGOS_CORREO_ORIGEN",
-                               "ARGOS_CORREO_REVISION", "ARGOS_URL"))
-
-
-def revision() -> str:
-    """La casilla a la que llegan las solicitudes."""
-    return _v("ARGOS_CORREO_REVISION")
-
-
-def direccion(ruta: str) -> str:
-    """Enlace a la interfaz. Sale de ARGOS_URL, nunca de lo que mande el navegador."""
-    return f"{_v('ARGOS_URL').rstrip('/')}/#/{ruta}"
+    return all(_v(n) for n in ("ARGOS_SMTP_HOST", "ARGOS_CORREO_ORIGEN"))
 
 
 def enviar(para: str, asunto: str, cuerpo: str) -> None:
