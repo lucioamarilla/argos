@@ -167,6 +167,18 @@ def test_invitar_obliga_a_cambiar_la_clave_provisoria(empresa_confirmada):
     assert nueva.get("/resumen").status_code == 200
 
 
+def test_una_empresa_solo_crea_y_maneja_cuentas_de_lectura(empresa_confirmada):
+    e = empresa_confirmada()
+    admin = entrar(nueva_cuenta(e))
+    nueva_cuenta(e)                                       # otro administrador, de antes
+    correo = f"{uuid.uuid4().hex}@prueba.test"
+    admin.post("/usuarios", json={"correo": correo, "nombre": "x", "rol": "administrador"})
+    lista = admin.get("/usuarios").json()
+    assert next(u for u in lista if u["correo"] == correo)["rol"] == "lectura"
+    otro = next(u for u in lista if u["rol"] == "administrador" and not u["soy_yo"])
+    assert admin.patch(f"/usuarios/{otro['cuenta_id']}", json={"activa": False}).status_code == 404
+
+
 def test_desactivar_corta_la_sesion_y_no_se_puede_a_uno_mismo(empresa_confirmada):
     e = empresa_confirmada()
     admin, correo = entrar(nueva_cuenta(e)), nueva_cuenta(e, "lectura")

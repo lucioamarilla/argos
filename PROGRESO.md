@@ -17,7 +17,10 @@ Se frena al final de cada etapa.
 - Aprobar siempre crea una empresa nueva; si el nombre ya existe, no deja.
 - `app/correo.py` usa `smtplib`. Sin configurar, el registro queda apagado.
 - Dependencia nueva solo para desarrollo: la imagen `axllent/mailpit`, buzón de prueba (perfil `correo`).
-- 209 tests. Circuito completo corrido con SMTP real contra Mailpit; pantallas revisadas en Chrome sin ventana.
+- Corregido al probarlo el usuario: elegir la clave cierra la sesión que hubiera en ese navegador.
+- Modelo confirmado: cada solicitud aprobada es una empresa con su administrador, que solo crea cuentas de
+  lectura (ya aplicado; no puede crear ni tocar administradores).
+- 210 tests. Circuito completo corrido con SMTP real contra Mailpit; pantallas revisadas en Chrome sin ventana.
 - Falta: el correo de revisión y la cuenta de envío (usuario); probar con un proveedor real.
 - Para el hosting: detrás de Caddy hay que leer la IP real, o el tope por IP es uno solo para todos.
 

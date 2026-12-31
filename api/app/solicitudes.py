@@ -163,7 +163,7 @@ _VENCIDO = "El enlace no sirve: ya se usó o venció."
 
 
 @publico.post("/clave-nueva", dependencies=[Depends(_solo_json)])
-def elegir_clave(datos: Clave):
+def elegir_clave(datos: Clave, pedido: Request):
     """El enlace es `empresa.secreto` y sirve una sola vez."""
     empresa, _, secreto = datos.token.partition(".")
     try:
@@ -181,6 +181,8 @@ def elegir_clave(datos: Clave):
             cuentas.cambiar_clave(usuarios, cuenta_id, datos.clave)
         except cuentas.Invalido as error:
             raise HTTPException(422, str(error)) from None   # el enlace no se gasta
+    # Si en este navegador había otra cuenta abierta, se cierra: no hay que caer en su panel.
+    pedido.session.clear()
     return {"listo": True}
 
 

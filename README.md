@@ -104,8 +104,8 @@ Abrí <http://127.0.0.1:8000> y entrá.
 3. **Mirarlo.** Inicio (qué hacer primero), Grupos, cada PC, «¿Nos afecta?» con un número CVE,
    Historial, Reportes en PDF y Fuentes.
 
-Cada usuario pertenece a una empresa. Un administrador carga equipos e invita usuarios; «solo
-lectura» mira y genera reportes. La clave provisoria de un invitado no se manda por correo: se ve
+Cada usuario pertenece a una empresa. Su administrador carga equipos y crea usuarios de «solo
+lectura», que miran y generan reportes. No puede crear otros administradores. La clave provisoria de un invitado no se manda por correo: se ve
 una sola vez en pantalla. Si alguien no puede entrar:
 
 ```sh

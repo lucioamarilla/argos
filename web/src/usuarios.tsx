@@ -11,7 +11,6 @@ export function Usuarios() {
   const [invitando, mostrar] = useState(false)
   const [nombre, escribirNombre] = useState('')
   const [correo, escribirCorreo] = useState('')
-  const [rol, elegirRol] = useState<Rol>('lectura')
   const [error, fijarError] = useState('')
   const [provisoria, fijarProvisoria] = useState<{ correo: string; clave: string }>()
   const lista = usar<Cuenta[]>(`/usuarios?v=${vuelta}`)
@@ -28,7 +27,7 @@ export function Usuarios() {
   function invitar(e: FormEvent) {
     e.preventDefault()
     void hacer(async () => {
-      const r = await pedir<{ clave_provisoria: string }>('/usuarios', json('POST', { nombre, correo, rol }))
+      const r = await pedir<{ clave_provisoria: string }>('/usuarios', json('POST', { nombre, correo }))
       fijarProvisoria({ correo, clave: r.clave_provisoria })
       escribirNombre(''); escribirCorreo(''); mostrar(false)
     })
@@ -42,15 +41,12 @@ export function Usuarios() {
     <>
       <div className="fila-reporte">
         <h1>Quién puede ver esto</h1>
-        <button className="boton" onClick={() => mostrar(!invitando)}>Invitar usuario</button>
+        <button className="boton" onClick={() => mostrar(!invitando)}>Crear usuario de solo lectura</button>
       </div>
       {invitando && (
         <form className="buscador" onSubmit={invitar}>
           <input required maxLength={100} placeholder="Nombre" aria-label="Nombre" value={nombre} onChange={(e) => escribirNombre(e.target.value)} />
           <input type="email" required maxLength={256} placeholder="Correo" aria-label="Correo" value={correo} onChange={(e) => escribirCorreo(e.target.value)} />
-          <select aria-label="Rol" value={rol} onChange={(e) => elegirRol(e.target.value as Rol)}>
-            {Object.entries(ROLES).map(([v, texto]) => <option key={v} value={v}>{texto}</option>)}
-          </select>
           <button className="boton">Crear cuenta</button>
         </form>
       )}
@@ -65,13 +61,9 @@ export function Usuarios() {
             <tr key={c.cuenta_id}>
               <td><strong>{c.nombre}</strong>{!c.activa && <small className="suave"> (desactivada)</small>}{c.soy_yo && <small className="suave"> (vos)</small>}</td>
               <td className="mono">{c.correo}</td>
-              <td>{c.soy_yo ? ROLES[c.rol] : (
-                <select aria-label={`Rol de ${c.nombre}`} value={c.rol} onChange={(e) => cambiar(c, { rol: e.target.value })}>
-                  {Object.entries(ROLES).map(([v, texto]) => <option key={v} value={v}>{texto}</option>)}
-                </select>
-              )}</td>
+              <td>{ROLES[c.rol]}</td>
               <td className="mono">{c.ultimo_acceso ? new Date(c.ultimo_acceso).toLocaleString('es-AR', { hourCycle: 'h23' }) : 'nunca'}</td>
-              <td>{!c.soy_yo && <>
+              <td>{!c.soy_yo && c.rol === 'lectura' && <>
                 <button className="enlace" onClick={() => cambiar(c, { restablecer: true })}>Restablecer clave</button>{' '}
                 <button className="enlace" onClick={() => cambiar(c, { activa: !c.activa })}>{c.activa ? 'Desactivar' : 'Reactivar'}</button>
               </>}</td>

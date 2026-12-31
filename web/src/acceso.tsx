@@ -131,6 +131,7 @@ export function ClaveNueva({ token }: { token: string }) {
     try {
       await enviarJson('/clave-nueva', { token, clave: nueva })
       terminar(true)
+      dispatchEvent(new Event('sin-sesion'))
     } catch (problema) {
       fijarError((problema as Error).message)
     }

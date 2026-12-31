@@ -89,7 +89,9 @@ def test_el_circuito_completo(buzon, empresa_confirmada):
     assert revisor.post(f"/solicitudes/{s['solicitud_id']}/aprobar").status_code == 200
     token = token_de(buzon[-1])
     assert elegir(token, "corta").status_code == 422      # no gasta el enlace
-    assert elegir(token).status_code == 200
+    abierto = entrar(revisor.get("/sesion").json()["correo"])
+    assert abierto.post("/clave-nueva", json={"token": token, "clave": CLAVE}).status_code == 200
+    assert abierto.get("/sesion").status_code == 401      # no queda adentro de la otra cuenta
     assert elegir(token).status_code == 422               # ya se usó
     cliente = entrar(direccion)
     quien = cliente.get("/sesion").json()

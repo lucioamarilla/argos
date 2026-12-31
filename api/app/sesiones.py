@@ -163,7 +163,6 @@ def listar(sesion: Sesion = Depends(administrador)):
 class Invitacion(BaseModel):
     correo: str = Field(max_length=256)
     nombre: str = Field(max_length=100)
-    rol: str
 
 
 @router.post("/usuarios", status_code=201)
@@ -174,14 +173,13 @@ def invitar(invitacion: Invitacion, sesion: Sesion = Depends(administrador)):
         fijar_empresa(usuarios, sesion.empresa_id)
         try:
             cuentas.crear(usuarios, sesion.empresa_id, invitacion.correo, invitacion.nombre,
-                          provisoria, invitacion.rol, debe_cambiar=True)
+                          provisoria, "lectura", debe_cambiar=True)
         except cuentas.Invalido as error:
             raise HTTPException(422, str(error)) from None
     return {"clave_provisoria": provisoria}
 
 
 class Cambio(BaseModel):
-    rol: str | None = None
     activa: bool | None = None
     restablecer: bool = False
 
@@ -190,15 +188,13 @@ class Cambio(BaseModel):
 def cambiar(cuenta_id: uuid.UUID, cambio: Cambio, sesion: Sesion = Depends(administrador)):
     if cuenta_id == sesion.cuenta_id:
         raise HTTPException(422, "No podés cambiar tu propia cuenta: que lo haga otro administrador")
-    if cambio.rol not in (None, *cuentas.ROLES):
-        raise HTTPException(422, "Rol no válido")
     provisoria = secrets.token_urlsafe(12) if cambio.restablecer else None
     with _transaccion() as usuarios:
         fijar_empresa(usuarios, sesion.empresa_id)
         hecho = usuarios.execute(text(
-            "UPDATE cuentas SET rol = coalesce(:r, rol), activa = coalesce(:a, activa), "
-            "version = version + 1 WHERE cuenta_id = :i AND empresa_id = :e"
-        ), {"r": cambio.rol, "a": cambio.activa, "i": cuenta_id, "e": sesion.empresa_id}).rowcount
+            "UPDATE cuentas SET activa = coalesce(:a, activa), "
+            "version = version + 1 WHERE cuenta_id = :i AND empresa_id = :e AND rol = 'lectura'"
+        ), {"a": cambio.activa, "i": cuenta_id, "e": sesion.empresa_id}).rowcount
         if not hecho:
             raise HTTPException(404, "No existe la cuenta")
         if provisoria:
