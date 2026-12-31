@@ -1,7 +1,15 @@
 import { Logo } from './comunes'
 
-export function PrimerUso() {
+export function PrimerUso({ puedeCargar }: { puedeCargar: boolean }) {
   const cargar = '#/cargar'
+  // Solo lectura: no hay nada que cargar, así que no se le ofrecen los pasos.
+  if (!puedeCargar) return (
+    <>
+      <Logo tamano={88} />
+      <h1>Argos todavía no ve ningún equipo.</h1>
+      <p className="suave">Cuando el administrador de tu empresa cargue los equipos, vas a ver acá qué actualizar primero.</p>
+    </>
+  )
   return (
     <>
       <Logo tamano={88} />

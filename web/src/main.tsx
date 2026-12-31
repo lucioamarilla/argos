@@ -58,15 +58,15 @@ function App() {
   function contenido() {
     if (sesion!.debe_cambiar) return <CambiarClave provisoria alCambiar={fijar} />
     if (pagina === 'grupos') return detalle ? <Grupo key={detalle} grupo={detalle} /> : <Grupos />
-    if (pagina === 'pc' && detalle) return <Pc key={detalle} equipo={detalle} />
-    if (pagina === 'historial') return <Historial />
+    if (pagina === 'pc' && detalle) return <Pc key={detalle} equipo={detalle} puedeCargar={admin} />
+    if (pagina === 'historial') return <Historial puedeCargar={admin} />
     if (pagina === 'reportes') return <Reportes key={detalle} grupo={detalle} />
     if (pagina === 'cargar' && admin) return <Cargar empresa={sesion!.empresa} />
     if (pagina === 'usuarios' && admin) return <Usuarios />
     if (pagina === 'clave') return <CambiarClave provisoria={false} alCambiar={fijar} />
     if (pagina === 'cve') return <Cve cve={detalle} />
     if (pagina === 'fuentes') return <Fuentes puedeActualizar={admin} />
-    return <Inicio />
+    return <Inicio puedeCargar={admin} />
   }
 
   return (

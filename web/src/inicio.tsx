@@ -10,11 +10,11 @@ function titular(r: ResumenEmpresa) {
   return 'Sin fallas conocidas en los programas evaluados.'
 }
 
-export function Inicio() {
+export function Inicio({ puedeCargar }: { puedeCargar: boolean }) {
   const resumen = usar<ResumenEmpresa>(`/resumen`)
   return (
     <Carga de={resumen}>{(r) => r.equipos_total === 0 ? (
-      <PrimerUso />
+      <PrimerUso puedeCargar={puedeCargar} />
     ) : (
       <div className="columnas">
         <section>

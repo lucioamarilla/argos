@@ -116,7 +116,7 @@ function Detalle({ p }: { p: Programa }) {
   )
 }
 
-export function Pc({ equipo }: { equipo: string }) {
+export function Pc({ equipo, puedeCargar }: { equipo: string; puedeCargar: boolean }) {
   const ficha = usar<FichaEquipo>(`/equipos/${equipo}`)
   return (
     <Carga de={ficha}>{(q) => {
@@ -138,7 +138,7 @@ export function Pc({ equipo }: { equipo: string }) {
               <dt>Inventario</dt><dd className="mono">{fecha(q.fecha_inventario)}</dd>
               <dt>Visto por última vez</dt><dd className="mono">{fecha(q.visto)}</dd>
             </dl>
-            {q.viejo && <p className="aviso">El inventario tiene más de 30 días: la PC puede haber cambiado. Volvé a cargarlo.</p>}
+            {q.viejo && <p className="aviso">El inventario tiene más de 30 días: la PC puede haber cambiado. {puedeCargar ? 'Volvé a cargarlo.' : 'Pedile al administrador que lo vuelva a cargar.'}</p>}
             {(despues.length > 0 || q.sistema.soporte === 'sin_soporte') && <>
               <h3>Después</h3>
               {despues.map((p) => <p key={p.programa_id}>Actualizar {nombre(p)}.</p>)}

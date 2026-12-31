@@ -42,14 +42,14 @@ function Semanas({ datos }: { datos: HistorialDatos['semanas'] }) {
   )
 }
 
-export function Historial() {
+export function Historial({ puedeCargar }: { puedeCargar: boolean }) {
   const historial = usar<HistorialDatos>(`/historial`)
   return (
     <>
       <h1>Qué cambió</h1>
       <Carga de={historial}>{(h) => <>
         <AvisoFuentes fuentes={h.cobertura} />
-        {!h.eventos.length ? <p className="suave">Todavía no hay equipos cargados. <a href={`#/cargar`}>Cargar equipos</a></p> : (
+        {!h.eventos.length ? <p className="suave">Todavía no hay equipos cargados.{puedeCargar && <> <a href={`#/cargar`}>Cargar equipos</a></>}</p> : (
           <div className="columnas invertidas">
             <aside><Semanas datos={h.semanas} /></aside>
             <ul className="lineas">
