@@ -6,3 +6,6 @@ node_modules/
 dist/
 datos/
 .claude/settings.local.json
+
+# Copias de la base: tienen datos reales.
+*.dump

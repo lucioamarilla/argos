@@ -456,7 +456,8 @@ def consultar_cve(conexion, cve: str) -> None:
 def atender_cola(central, usuarios, actualizar_ya: threading.Event | None = None) -> int:
     with usuarios.connect() as c:
         pendientes = c.execute(text(
-            "SELECT DISTINCT cve_id FROM cola_busquedas WHERE estado = 'pendiente' LIMIT 20"
+            "SELECT cve_id FROM cola_busquedas WHERE estado = 'pendiente' "
+            "GROUP BY cve_id ORDER BY min(creada) LIMIT 20"
         )).scalars().all()
     if "ACTUALIZAR" in pendientes and actualizar_ya:
         actualizar_ya.set()

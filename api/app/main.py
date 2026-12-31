@@ -19,6 +19,7 @@ from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import carga, consultas, historial, reportes, sesiones
+from app.cuerpo import TopeDeCuerpo
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
 from app.lectores import es_cve
@@ -31,6 +32,7 @@ app.add_middleware(
     SessionMiddleware, secret_key=os.environ.get("ARGOS_SECRETO") or secrets.token_urlsafe(48),
     session_cookie="argos", max_age=12 * 3600, same_site="strict",
     https_only=os.environ.get("ARGOS_COOKIE_SEGURA") == "1")
+app.add_middleware(TopeDeCuerpo)
 # Que un nombre ajeno apuntado a 127.0.0.1 no llegue a la API desde el navegador.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
@@ -90,12 +92,15 @@ def _cargar(empresa_id: uuid.UUID, leer, contenido: bytes, solo_revisar: bool) -
         lectura = leer(contenido)
     except carga.ArchivoInvalido as error:
         raise HTTPException(422, str(error)) from None
-    with de_empresa(empresa_id) as (central, usuarios):
-        if solo_revisar:
-            return carga.revisar(usuarios, lectura)
-        resultado = carga.guardar(usuarios, empresa_id, lectura)
-        historial.registrar(central, usuarios, empresa_id)
-        return resultado
+    try:
+        with de_empresa(empresa_id) as (central, usuarios):
+            if solo_revisar:
+                return carga.revisar(usuarios, lectura)
+            resultado = carga.guardar(usuarios, empresa_id, lectura)
+            historial.registrar(central, usuarios, empresa_id)
+            return resultado
+    except carga.ArchivoInvalido as error:
+        raise HTTPException(422, str(error)) from None
 
 
 @api.post("/carga")

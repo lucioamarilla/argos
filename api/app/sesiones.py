@@ -16,6 +16,7 @@ from app import cuentas
 from app.db import USUARIOS, fijar_empresa
 
 router = APIRouter()
+_FRENADO = "Demasiados intentos. Probá de nuevo en 15 minutos."
 _LIBRES_CON_CLAVE_PROVISORIA = ("/sesion", "/sesion/clave")
 
 
@@ -90,10 +91,11 @@ def entrar(entrada: Entrada, pedido: Request):
     if pedido.headers.get("content-type", "").split(";")[0].strip() != "application/json":
         raise HTTPException(415, "Content-Type tiene que ser application/json")
     correo = entrada.correo.strip().lower()
-    if cuentas.bloqueado(correo):
-        raise HTTPException(429, "Demasiados intentos. Probá de nuevo en 15 minutos.")
-    with _transaccion() as usuarios:
-        cuenta = cuentas.entrar(usuarios, correo, entrada.clave)
+    try:
+        with _transaccion() as usuarios:
+            cuenta = cuentas.entrar(usuarios, correo, entrada.clave)
+    except cuentas.Frenado:
+        raise HTTPException(429, _FRENADO) from None
     if cuenta is None:
         raise HTTPException(401, "El correo o la clave no son correctos")
     _abrir(pedido, cuenta.cuenta_id, cuenta.empresa_id, cuenta.version)
@@ -128,10 +130,12 @@ class Claves(BaseModel):
 
 @router.put("/sesion/clave")
 def cambiar_mi_clave(claves: Claves, pedido: Request, sesion: Sesion = Depends(actual)):
-    if cuentas.bloqueado(sesion.correo):
-        raise HTTPException(429, "Demasiados intentos. Probá de nuevo en 15 minutos.")
     with _transaccion() as usuarios:
-        if cuentas.entrar(usuarios, sesion.correo, claves.actual) is None:
+        try:
+            cuenta = cuentas.entrar(usuarios, sesion.correo, claves.actual)
+        except cuentas.Frenado:
+            raise HTTPException(429, _FRENADO) from None
+        if cuenta is None:
             raise HTTPException(422, "La clave actual no es correcta")
         if claves.nueva == claves.actual:
             raise HTTPException(422, "La clave nueva tiene que ser distinta")

@@ -189,11 +189,12 @@ def resumen_de(equipos, filas, resultados, grupos: dict, sistemas: dict) -> dict
     urgentes = sorted(fallas.values(), key=lambda par: (
         not par[0].en_kev, -len(par[1]), -(par[0].epss or 0), par[0].cve))
     cuenta = Counter(f["estado"] for f in fichas)
+    ordenadas = sorted(fichas, key=lambda f: f["nombre"])
     lista = [{
         "producto": producto, "nombre": PRODUCTOS.get(producto, producto.removeprefix("sistema:")),
         "estado": peor(estados),
         "equipos": [{"equipo_id": f["equipo_id"], "nombre": f["nombre"]}
-                    for f in sorted(fichas, key=lambda f: f["nombre"])
+                    for f in ordenadas
                     if f["equipo_id"] in afectados],
         "grupos": sorted({grupos[f["grupo_id"]] for f in fichas if f["equipo_id"] in afectados}),
     } for producto, (estados, afectados) in acciones.items()]
@@ -244,8 +245,11 @@ def resumen_empresa(central: Connection, usuarios: Connection) -> dict:
     total = resumen_de(equipos, filas, resultados, grupos, sistemas_de(central, usuarios, equipos))
     fichas = total.pop("equipos")
     total["grupos"] = []
+    por_grupo: dict = {}
+    for f in fichas:
+        por_grupo.setdefault(f["grupo_id"], []).append(f)
     for grupo_id, nombre in grupos.items():
-        propias = [f for f in fichas if f["grupo_id"] == grupo_id]
+        propias = por_grupo.get(grupo_id, [])
         cuenta = Counter(f["estado"] for f in propias)
         total["grupos"].append({
             "grupo_id": grupo_id, "nombre": nombre, "equipos_total": len(propias),

@@ -1,7 +1,7 @@
 # Argos: inventario de una PC con Windows.
 #
 # Qué lee: nombre del equipo, versión de Windows con su número de revisión y los programas
-# que figuran en "desinstalar" del registro (64 bits, 32 bits y del usuario actual).
+# que figuran en "desinstalar" del registro (64 bits, 32 bits y de los usuarios con sesión abierta).
 # El identificador es un resumen (SHA-256) del identificador de la instalación.
 # No lee documentos, contraseñas, historial ni claves de licencia. No usa la red. No cambia nada.
 # No usa Win32_Product, porque puede disparar reparaciones.
@@ -50,9 +50,28 @@ $identificador = (($bytes | ForEach-Object { $_.ToString("x2") }) -join '').Subs
 
 $claves = @(
     'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
-    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall',
-    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 )
+# Programas instalados "solo para mí": hay uno por usuario. Se leen los perfiles que Windows ya
+# tiene cargados; los demás no se abren (haría falta modificar el registro) y se avisa.
+try {
+    $cargados = @(Get-ChildItem 'Registry::HKEY_USERS' |
+        Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-[\d-]+$' } | ForEach-Object { $_.PSChildName })
+    foreach ($sid in $cargados) {
+        $claves += "Registry::HKEY_USERS\$sid\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    }
+    $perfiles = @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' |
+        Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-' })
+    $sinLeer = @($perfiles | Where-Object { $cargados -notcontains $_.PSChildName }).Count
+    if ($sinLeer -gt 0) {
+        $avisos.Add("No se leyeron los programas instalados solo para $sinLeer usuario(s) sin sesión abierta")
+    }
+} catch {
+    $avisos.Add("No se pudieron leer los programas instalados por usuario")
+}
+# Los ocultos ("componentes del sistema") se saltean salvo que sean de los que Argos evalúa.
+$evaluados = 'Chrome|Edge|Firefox|Thunderbird|7-Zip|Acrobat|WinRAR|Notepad\+\+|PostgreSQL|Apache HTTP|nginx'
+
 $programas = @{}
 foreach ($clave in $claves) {
     if (-not (Test-Path $clave)) { continue }
@@ -62,7 +81,8 @@ foreach ($clave in $claves) {
                 $avisos.Add("No se pudo leer una entrada de programas"); continue
             }
             # Sin nombre, componentes del sistema y parches de otro programa no son programas.
-            if (-not $p.DisplayName -or $p.SystemComponent -eq 1 -or $p.ParentKeyName) { continue }
+            if (-not $p.DisplayName -or $p.ParentKeyName) { continue }
+            if ($p.SystemComponent -eq 1 -and $p.DisplayName -notmatch $evaluados) { continue }
             $nombre = Cortar $p.DisplayName 200
             $v = Cortar $p.DisplayVersion 100
             $programas["$nombre|$v"] = [ordered]@{ programa = $nombre; version = $v; origen = "" }

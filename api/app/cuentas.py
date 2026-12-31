@@ -7,6 +7,7 @@ import getpass
 import re
 import secrets
 import sys
+import threading
 import time
 import uuid
 
@@ -31,6 +32,13 @@ _fallos: dict[str, list[float]] = {}
 
 class Invalido(ValueError):
     pass
+
+
+class Frenado(Exception):
+    """Demasiados intentos seguidos para ese correo."""
+
+
+_candado = threading.Lock()
 
 
 def normalizar(correo: str) -> str:
@@ -59,27 +67,30 @@ def coincide(guardada: str, clave: str) -> bool:
         return False
 
 
-def bloqueado(correo: str, ahora: float | None = None) -> bool:
+def reservar(correo: str, ahora: float | None = None) -> None:
+    """Anota el intento antes de verificar la clave: pedidos en paralelo no se saltean el tope."""
     ahora = time.monotonic() if ahora is None else ahora
-    recientes = [t for t in _fallos.get(correo, ()) if ahora - t < VENTANA]
-    if recientes:
-        _fallos[correo] = recientes
-    else:
-        _fallos.pop(correo, None)
-    return len(recientes) >= INTENTOS
+    with _candado:
+        recientes = [t for t in _fallos.get(correo, ()) if ahora - t < VENTANA]
+        if len(recientes) >= INTENTOS:
+            raise Frenado
+        if len(_fallos) >= 10_000 and correo not in _fallos:
+            # Se descartan los vencidos y los que no llegaron al tope; un bloqueo no se borra.
+            for otro, veces in list(_fallos.items()):
+                if len(veces) < INTENTOS or ahora - veces[-1] >= VENTANA:
+                    del _fallos[otro]
+        _fallos[correo] = [*recientes, ahora]
 
 
 def entrar(usuarios: Connection, correo: str, clave: str):
-    """La cuenta si el correo y la clave son correctos, o None. Cuenta los fallos."""
+    """La cuenta si el correo y la clave son correctos, o None. Levanta Frenado."""
+    reservar(correo)
     usuarios.execute(text("SELECT set_config('app.correo', :c, true)"), {"c": correo})
     cuenta = usuarios.execute(text(
         "SELECT cuenta_id, empresa_id, clave, activa, version FROM cuentas WHERE correo = :c"
     ), {"c": correo}).first()
     bien = coincide(cuenta.clave if cuenta else _SIN_CUENTA, clave)
     if not (bien and cuenta and cuenta.activa):
-        if len(_fallos) > 10_000:
-            _fallos.clear()
-        _fallos.setdefault(correo, []).append(time.monotonic())
         return None
     _fallos.pop(correo, None)
     fijar_empresa(usuarios, cuenta.empresa_id)

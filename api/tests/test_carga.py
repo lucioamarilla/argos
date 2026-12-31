@@ -161,3 +161,28 @@ def test_el_json_del_script_trae_paquetes_y_avisos():
 def test_paquetes_o_avisos_mal_formados_rechazan_el_archivo(extra):
     with pytest.raises(carga.ArchivoInvalido):
         carga.leer_json(_inventario(**extra))
+
+
+def test_topes_por_empresa(api, monkeypatch):
+    cliente, usuarios = api
+    e = empresas.crear(usuarios, "Prueba de topes")
+    monkeypatch.setattr(carga, "MAX_VERSIONES", 2)
+    tres = csv(*[fila(str(i), f"PC-{i}", version=f"{i}.0") for i in range(3)])
+    assert "versiones distintas" in subir(cliente, e, tres).json()["detail"]
+    dos = csv(*[fila(str(i), f"PC-{i}", version=f"{i}.0") for i in range(2)])
+    assert subir(cliente, e, dos).status_code == 200
+    # Lo ya guardado cuenta; reemplazar un equipo, no dos veces.
+    assert subir(cliente, e, csv(fila("9", "PC-9", version="9.0"))).status_code == 422
+    assert subir(cliente, e, csv(fila("1", "PC-1", version="9.0"))).status_code == 200
+    monkeypatch.setattr(carga, "MAX_EQUIPOS", 2)
+    assert subir(cliente, e, csv(fila("5", "PC-5", version="0.0"))).status_code == 422
+
+
+def test_numeros_enormes_y_texto_roto_no_dan_error_interno(api):
+    cliente, usuarios = api
+    e = empresas.crear(usuarios, "Prueba de basura")
+    assert subir(cliente, e, b'{"identificador": %s}' % (b"9" * 5000), "application/json").status_code == 422
+    roto = json.dumps({"identificador": "\ud800", "equipo": "x", "grupo": "g", "sistema": "",
+                       "version_sistema": "", "programas": []}).encode()
+    r = subir(cliente, e, roto, "application/json")
+    assert r.status_code == 200 and r.json()["equipos_creados"] == 0

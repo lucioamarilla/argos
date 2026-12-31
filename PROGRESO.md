@@ -1,8 +1,9 @@
 # Progreso de Argos
 
 ## Estado
-**Fase 2 en curso. El usuario pidió (31/12/2026) seguir hasta el final sin frenar entre etapas.**
-Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 a 10 hechas.
+**Fase 2 terminada (etapas 5 a 11), el 31/12/2026.** El usuario pidió seguir hasta el final sin frenar,
+así que ninguna etapa de la 7 en adelante está revisada por él.
+Cómo instalar y usar, límites y lo que falta antes de usarlo en serio: `README.md`.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
@@ -110,6 +111,22 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Ya no se crean empresas desde la interfaz: se crean con ese comando.
 - Tests: ninguna ruta responde sin sesión, y una empresa no ve, baja ni toca nada de otra, PDF incluidos.
 
+## Etapa 11: cierre
+- Revisión de seguridad con `arquitecto`: sin cruce de datos entre empresas, inyección ni SSRF.
+  Corregido: un CSV podía colgar la API (topes por empresa y agrupado lineal); cuerpo sin tope antes
+  del login; freno de intentos salteable en paralelo o borrable; redirecciones a http en las descargas;
+  cola de CVE sin tope; 500 con JSON raro; el script de Linux salteaba paquetes a medio configurar y
+  decía "Listo" sin poder escribir; el de Windows no leía otros usuarios ni avisaba.
+  Aceptado y anotado en README: bloqueo a propósito de una cuenta, saber si un correo existe en otra
+  empresa, reportes sin tope. A verificar: un tar o YAML hostil de una fuente podría trabar la
+  sincronización.
+- Dependencias: npm sin fallas conocidas. Pillow 13.0.0 tiene un aviso sin corrección publicada (en
+  `ImageMath`, que no se usa). `pip` se quitó de la imagen final.
+- Instalación desde cero siguiendo el README, en un proyecto Compose aparte: unos 15 minutos de primera
+  carga. Copia y restauración probadas: mismos datos, RLS forzado y el login funciona.
+- 197 tests; 89 casos con 0 falsos negativos y 0 falsos positivos; 44 pantallas en 1440 y 390 px sin
+  errores de consola ni desbordes, con las 4 empresas (Chrome sin ventana).
+
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).
   En Chrome se ignoran los CVE que solo NVD le adjudica (incluye fallas de ChromeOS).
@@ -129,8 +146,14 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Se usan las descargas directas de GitHub: su API sin clave permite 60 pedidos por hora.
 
 ## Pendiente y a resolver
-- Recorrer la interfaz en un navegador real (usuario).
+- Recorrer la interfaz en un navegador real y crear tu cuenta de administrador (usuario).
+- Probar `argos-inventario.ps1` en un Windows real: correrlo, cargar el JSON y comparar la lista de
+  programas y la revisión (`winver`) con la PC.
+- Contrastar a mano algunos parches del sistema contra los avisos de cada distribución.
+- Aprobar o no la ampliación del formato de carga y la regla de los 30 días.
 - `git push` (el repositorio local está adelantado respecto de `origin`).
+- En `docs/diseno/sistemas-operativos.csv`, Windows Server 2022 no termina en 10/2026: esa fecha es la
+  del soporte principal; el de seguridad sigue hasta el 14/10/2031.
 - Un Chrome viejo muestra miles de fallas (5277 en 124.0.6367.201); se listan 20 por programa.
 - **7-Zip en Windows nunca sale verde:** para 5 CVE (CVE-2022-47111, -47112, CVE-2023-40481,
   CVE-2025-11001, -11002) CVE List y NVD solo dicen qué versión estaba afectada, no cuál corrige.
@@ -144,10 +167,8 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Los tests avisan que Starlette pide `httpx2` en lugar de `httpx`. Hoy funciona.
 
 ## Cómo seguir
-1. `docker compose up -d --build --wait`
-2. `docker compose logs -f sincronizar` hasta `Listo epss` (solo la primera vez).
-3. `docker compose exec api python -m app.ficticios` y abrir http://127.0.0.1:8000.
-4. `docker compose run --rm --build pruebas` y `docker compose exec api python -m app.medir`.
+Ver `README.md`. Después de traer estos cambios: `docker compose up -d --build --wait` y crear un
+administrador por empresa con `python -m app.cuentas crear-admin`.
 
 ## Notas
 - Puerto 5433 porque 5432 lo usa otro proyecto (tfinder).

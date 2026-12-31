@@ -8,13 +8,25 @@ MB = 1024 * 1024
 AGENTE = "argos/0.2"
 
 
+class _SoloHttps(urllib.request.HTTPRedirectHandler):
+    """urllib sigue redirecciones a http: ahí cualquiera en el medio podría cambiar las reglas."""
+
+    def redirect_request(self, pedido, fp, codigo, mensaje, cabeceras, destino):
+        if not destino.startswith("https://"):
+            raise ValueError(f"Redirección fuera de https: {destino[:80]}")
+        return super().redirect_request(pedido, fp, codigo, mensaje, cabeceras, destino)
+
+
+_ABRIDOR = urllib.request.build_opener(_SoloHttps)
+
+
 def _pedir(url: str, datos: bytes | None = None):
     if not url.startswith("https://"):
         raise ValueError(f"Solo se aceptan direcciones https: {url[:80]}")
     pedido = urllib.request.Request(
         url, data=datos, headers={"User-Agent": AGENTE, "Accept": "application/json"}
     )
-    return urllib.request.urlopen(pedido, timeout=120)
+    return _ABRIDOR.open(pedido, timeout=120)
 
 
 def bajar(url: str, maximo: int, intentos: int = 3) -> bytes:

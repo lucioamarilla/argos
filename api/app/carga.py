@@ -19,6 +19,10 @@ from app.soporte import NO_SE, soporte
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 20_000
+# Topes por empresa. Sin ellos un archivo puede dejar la API sin responder para todos:
+# cada versión distinta se evalúa contra miles de fallas.
+MAX_EQUIPOS = 2_000
+MAX_VERSIONES = 100            # distintas de un mismo programa o paquete
 
 _EQUIPO = ("identificador", "equipo", "grupo", "sistema", "version_sistema", "fecha_inventario",
            "compilacion", "kernel", "kernel_paquete")
@@ -71,8 +75,14 @@ def _error_campo(nombre: str, valor) -> str | None:
     return None
 
 
+_SUELTOS = re.compile("[\ud800-\udfff]")
+
+
 def _limpiar(fila: dict) -> dict:
-    return {k: v.strip() if isinstance(v, str) else v for k, v in fila.items()}
+    # Un par suelto de UTF-16 no se puede devolver en una respuesta: pasa a ser un control,
+    # que se rechaza como tal.
+    return {k: _SUELTOS.sub("\x01", v).strip() if isinstance(v, str) else v
+            for k, v in fila.items()}
 
 
 def _agrupar(filas: list[tuple[int, dict]]) -> Lectura:
@@ -158,7 +168,7 @@ def leer_csv(contenido: bytes) -> Lectura:
 def leer_json(contenido: bytes) -> Lectura:
     try:
         datos = json.loads(_texto(contenido))
-    except (json.JSONDecodeError, RecursionError):
+    except (ValueError, RecursionError):   # incluye números de miles de cifras
         raise ArchivoInvalido("El JSON está mal formado") from None
     claves = set(_EQUIPO) | {"programas", "paquetes", "avisos"}
     obligatorias = set(_EQUIPO[:5]) | {"programas"}
@@ -193,11 +203,46 @@ def leer_json(contenido: bytes) -> Lectura:
     return lectura
 
 
+def controlar_topes(usuarios: Connection, lectura: Lectura) -> None:
+    """Levanta si, sumado a lo que ya hay, se pasa algún tope. No se recorta nada."""
+    ids = [e.datos["identificador"] for e in lectura.equipos]
+    otros = usuarios.execute(text(
+        "SELECT count(*) FROM equipos WHERE NOT identificador = ANY(:i)"), {"i": ids}).scalar_one()
+    if otros + len(ids) > MAX_EQUIPOS:
+        raise ArchivoInvalido(f"Se pasaría de {MAX_EQUIPOS} equipos por empresa: no se cargó nada")
+
+    versiones_de: dict = {}
+
+    def sumar(clave, nombre, version):
+        vistas = versiones_de.setdefault(clave, set())
+        vistas.add(version)
+        if len(vistas) > MAX_VERSIONES:
+            raise ArchivoInvalido(
+                f"Hay más de {MAX_VERSIONES} versiones distintas de '{nombre[:60]}': "
+                "no se cargó nada")
+
+    nuevos = [(n, v) for e in lectura.equipos for n, v, _ in e.programas]
+    paquetes = [par for e in lectura.equipos for par in e.paquetes]
+    for sql, pares in (
+        ("SELECT DISTINCT nombre_original, version FROM programas_instalados p "
+         "JOIN equipos e USING (empresa_id, equipo_id) WHERE NOT identificador = ANY(:i)", nuevos),
+        ("SELECT DISTINCT paquete, p.version FROM paquetes_instalados p "
+         "JOIN equipos e USING (empresa_id, equipo_id) WHERE NOT identificador = ANY(:i)", paquetes),
+    ):
+        es_programa = pares is nuevos
+        for nombre, version in [*usuarios.execute(text(sql), {"i": ids}), *pares]:
+            if not es_programa:
+                sumar(("paquete", nombre), nombre, version)
+            elif que := reconocer(nombre):    # lo que no se reconoce no se evalúa
+                sumar(("programa", que.producto), nombre, version or "")
+
+
 def guardar(usuarios: Connection, empresa_id, lectura: Lectura) -> dict:
     """Crea o actualiza. La lista de programas de cada equipo se reemplaza entera.
 
     `usuarios` tiene que venir en una transacción con la empresa ya fijada.
     """
+    controlar_topes(usuarios, lectura)
     grupos: dict[str, object] = {}
     creados = actualizados = 0
     no_reconocidos: Counter = Counter()
@@ -282,6 +327,7 @@ def _avisos(equipo: Equipo):
 
 def revisar(usuarios: Connection, lectura: Lectura, maximo: int = 500) -> dict:
     """Qué pasaría al guardar. No escribe nada."""
+    controlar_topes(usuarios, lectura)
     existentes = set(usuarios.execute(text("SELECT identificador FROM equipos")).scalars())
     avisos = [{"equipo": e.datos["equipo"], "dicho": dicho, "problema": problema}
               for e in lectura.equipos for dicho, problema in _avisos(e)]

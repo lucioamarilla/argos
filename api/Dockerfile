@@ -35,5 +35,7 @@ CMD ["pytest", "-q", "-p", "no:cacheprovider"]
 
 FROM base AS app
 COPY --from=web /web/dist web
+# pip no se usa en marcha y acumula avisos de seguridad.
+RUN pip uninstall -y pip
 USER nobody
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

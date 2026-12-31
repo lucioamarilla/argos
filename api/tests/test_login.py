@@ -174,3 +174,25 @@ def test_desactivar_corta_la_sesion_y_no_se_puede_a_uno_mismo(empresa_confirmada
     assert otra.get("/resumen").status_code == 401
     r = TestClient(main.app).post("/sesion", json={"correo": correo, "clave": CLAVE})
     assert r.status_code == 401
+
+
+def test_pedidos_en_paralelo_no_saltean_el_freno():
+    for _ in range(cuentas.INTENTOS):
+        cuentas.reservar("a@prueba.test", ahora=1.0)
+    with pytest.raises(cuentas.Frenado):
+        cuentas.reservar("a@prueba.test", ahora=2.0)
+    # Muchos correos inventados no borran el bloqueo.
+    for i in range(10_001):
+        cuentas.reservar(f"{i}@prueba.test", ahora=3.0)
+    with pytest.raises(cuentas.Frenado):
+        cuentas.reservar("a@prueba.test", ahora=4.0)
+    cuentas.reservar("a@prueba.test", ahora=2.0 + cuentas.VENTANA)
+
+
+def test_un_cuerpo_enorme_se_corta_sin_leerlo():
+    cliente = TestClient(main.app)
+    r = cliente.post("/sesion", content=b" " * 100_000, headers={"content-type": "application/json"})
+    assert r.status_code == 413
+    sin_largo = cliente.post("/sesion", content=iter([b" " * 100_000] * 3),
+                             headers={"content-type": "application/json"})
+    assert sin_largo.status_code == 400

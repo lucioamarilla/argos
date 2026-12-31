@@ -66,6 +66,9 @@ def buscar(central: Connection, usuarios: Connection, empresa_id, cve: str) -> d
     return {"estado": "no_lo_se", "cve": cve, "motivo": "No se pudo consultar la fuente"}
 
 
+MAX_PENDIENTES = 20
+
+
 def _encolar(usuarios: Connection, empresa_id, cve: str, ahora: datetime) -> bool:
     """Deja el pedido para la sincronización. False si acaba de fallar."""
     ultima = usuarios.execute(text(
@@ -73,6 +76,11 @@ def _encolar(usuarios: Connection, empresa_id, cve: str, ahora: datetime) -> boo
         "ORDER BY creada DESC LIMIT 1"
     ), {"c": cve}).first()
     if ultima and ultima.estado == "error" and (ahora - ultima.resuelta).total_seconds() < 300:
+        return False
+    # Tope por empresa: la cola es una sola y la atiende un único proceso.
+    pendientes = usuarios.execute(text(
+        "SELECT count(*) FROM cola_busquedas WHERE estado = 'pendiente'")).scalar_one()
+    if pendientes >= MAX_PENDIENTES:
         return False
     usuarios.execute(text(
         "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, :c) "

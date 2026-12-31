@@ -28,7 +28,9 @@ tab=$(printf '\t')
 aviso() { printf '%s\n' "$1" >> "$tmp/avisos"; }
 programa() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$tmp/programas"; }
 # Texto seguro dentro de JSON: sin caracteres de control y con comillas escapadas.
-escapar() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g' | cut -c1-"${2:-200}"; }
+# Se corta antes de escapar, y si el corte parte una letra se descarta el pedazo.
+utf8() { if command -v iconv >/dev/null 2>&1; then iconv -c -f UTF-8 -t UTF-8; else cat; fi; }
+escapar() { printf '%s' "$1" | tr -d '\000-\037' | cut -c1-"${2:-200}" | utf8 | sed 's/\\/\\\\/g; s/"/\\"/g' | tr -d '\n'; }
 
 sistema=""; version=""
 if [ -r /etc/os-release ]; then
@@ -53,7 +55,8 @@ if command -v dpkg-query >/dev/null 2>&1; then
     # estado, paquete, paquete fuente, versión de la fuente, versión
     if dpkg-query -W -f='${db:Status-Abbrev}\t${binary:Package}\t${source:Package}\t${source:Version}\t${Version}\n' \
             > "$tmp/dpkg" 2>/dev/null; then
-        awk -F'\t' '$1 ~ /^.i/' "$tmp/dpkg" > "$tmp/instalados"
+        # Todo lo que tiene archivos en disco, también lo que quedó a medio configurar.
+        awk -F'\t' '$1 ~ /^.[^nc]/' "$tmp/dpkg" > "$tmp/instalados"
     else
         aviso "No se pudo leer la lista de paquetes"; : > "$tmp/instalados"
     fi
@@ -184,7 +187,7 @@ juntar() { awk 'NR > 1 { printf ",\n" } { printf "  %s", $0 }'; }
         printf '"%s"\n' "$(escapar "$linea" 200)"
     done < "$tmp/avisos" | juntar
     printf '\n ]\n}\n'
-} > "$salida"
+} > "$salida" || { echo "No se pudo escribir $salida: no hay inventario nuevo." >&2; exit 1; }
 
 echo "Listo: $salida"
 echo "Programas: $(sort -u "$tmp/programas" | wc -l). Paquetes: $(sort -u "$tmp/paquetes" | wc -l). Avisos: $(wc -l < "$tmp/avisos")."
