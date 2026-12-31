@@ -30,6 +30,8 @@ Se frena al final de cada etapa.
 - `frenos` tiene `empresa_id` en cero y RLS propio: se frena antes de saber la empresa.
 - Las cuentas de lectura siguen con clave provisoria (los enlaces del plan se descartaron).
 - 218 tests; recorrido en Chrome sin ventana en una instalación aparte. Migración 0010.
+- Envío real conectado con Gmail (argossupportit@gmail.com), que además es el contacto de soporte.
+  La clave está solo en `.env`; se cambia con `sh conectar-gmail.sh`.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
