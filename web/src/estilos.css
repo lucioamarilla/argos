@@ -138,9 +138,14 @@ button.enlace { background: none; border: 0; padding: 0; color: var(--acento); f
 .idioma { font: inherit; font-size: .85rem; padding: .2rem .4rem; background: var(--fondo); color: var(--texto); }
 .idioma-entrada { display: flex; justify-content: flex-end; }
 
-/* Cambio de pantalla: el contenido se funde en 200 ms. La cabecera queda fuera para que sus
-   enlaces respondan durante el fundido (lo que entra en la transición no recibe clics). */
+/* Cambio de pantalla: la pantalla nueva aparece en 200 ms. La vieja no se dibuja, para que no se
+   superpongan ni pase por encima de la cabecera, y no se anima tamaño ni posición. La cabecera queda
+   fuera para que sus enlaces respondan durante el fundido (lo que entra no recibe clics). */
+html { scrollbar-gutter: stable; }   /* la barra de desplazamiento no corre el contenido */
 :root { view-transition-name: none; }
 main { view-transition-name: contenido; }
 ::view-transition { pointer-events: none; }
-::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 200ms; }
+::view-transition-group(*), ::view-transition-image-pair(*) { animation: none; }
+::view-transition-old(*) { display: none; }
+::view-transition-new(*) { animation: aparecer 200ms ease-out both; mix-blend-mode: normal; }
+@keyframes aparecer { from { opacity: 0; } }

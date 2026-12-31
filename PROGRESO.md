@@ -51,6 +51,10 @@ Se frena al final de cada etapa.
 - La cabecera queda fuera de la transición: dentro, los clics en el menú se perdían durante el fundido.
 - Probado en Chrome sin ventana (ancho y 390 px), también los casos sin soporte y movimiento reducido.
   Falta verlo a ojo, y no se probó en Firefox ni Safari.
+- Auditoría posterior (fotos a mitad del fundido): la pantalla vieja pasaba sobre la cabecera al estar
+  desplazada, se superponía con la nueva, el alto se encogía y la barra corría todo 15 px. Corregido:
+  la vieja no se dibuja, la nueva aparece, sin animar tamaño ni posición, y `scrollbar-gutter: stable`.
+  Para revisar animaciones hay que mirar fotogramas, no solo duraciones.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
