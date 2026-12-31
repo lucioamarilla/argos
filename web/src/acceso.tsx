@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { pedir, usar, type Sesion } from './api'
 import { CampoCodigo, Clave, Logo } from './comunes'
 import { t } from './idioma'
+import { transicion } from './transicion'
 
 const json = (method: string, cuerpo: object) =>
   ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
@@ -35,7 +36,7 @@ export function Entrar({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
   const registro = usar<{ disponible: boolean; soporte: string }>('/registro')
   const entrar = async () => {
     const r = await pedir<ConCodigo>('/sesion', json('POST', { correo, clave, codigo: pideCodigo ? codigo : '' }))
-    if ('codigo_requerido' in r) pedirlo(true)
+    if ('codigo_requerido' in r) transicion(() => pedirlo(true))
     else alEntrar(r)
   }
   return (
@@ -51,7 +52,7 @@ export function Entrar({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
       </>}
       <button className="boton" disabled={esperando}>{t('Entrar')}</button>
       {aviso && <p className="aviso" role="alert">{aviso}</p>}
-      {pideCodigo ? <button type="button" className="enlace" onClick={() => { pedirlo(false); escribirCodigo('') }}>{t('Volver')}</button> : <>
+      {pideCodigo ? <button type="button" className="enlace" onClick={() => transicion(() => { pedirlo(false); escribirCodigo('') })}>{t('Volver')}</button> : <>
         {registro.datos?.disponible && <>
           <p><a href="#/olvide">{t('Olvidé mi contraseña')}</a></p>
           <p><a href="#/registro">{t('Crear una cuenta para mi empresa')}</a></p>
@@ -72,7 +73,7 @@ export function Olvide({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
   const { aviso, esperando, hacer } = usarEnvio()
   const mandar = async () => {
     await pedir('/recuperar', json('POST', { correo }))
-    marcar(true)
+    transicion(() => marcar(true))
   }
   const cambiar = async () => {
     if (nueva !== otra) throw new Error(t('Las dos claves no coinciden.'))
@@ -184,17 +185,17 @@ export function CrearCuenta({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
   const pedirCodigo = async () => {
     await enviarJson('/solicitudes', { nombre, correo, empresa })
     escribirCodigo('')
-    ir('codigo')
+    transicion(() => ir('codigo'))
   }
   const confirmar = async () => {
     fijarToken((await enviarJson<{ token: string }>('/solicitudes/confirmar', { correo, codigo })).token)
-    ir('clave')
+    transicion(() => ir('clave'))
   }
   const crear = async () => {
     if (nueva !== otra) throw new Error(t('Las dos claves no coinciden.'))
     alEntrar(await enviarJson<Sesion>('/clave-nueva', { token, clave: nueva }))
   }
-  const volver = <button type="button" className="enlace" onClick={() => { ir('datos'); fijarError('') }}>{t('Empezar de nuevo')}</button>
+  const volver = <button type="button" className="enlace" onClick={() => transicion(() => { ir('datos'); fijarError('') })}>{t('Empezar de nuevo')}</button>
   const aviso = error && <p className="aviso" role="alert">{error}</p>
 
   if (paso === 'clave') return (

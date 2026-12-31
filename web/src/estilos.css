@@ -137,3 +137,10 @@ button.enlace { background: none; border: 0; padding: 0; color: var(--acento); f
 
 .idioma { font: inherit; font-size: .85rem; padding: .2rem .4rem; background: var(--fondo); color: var(--texto); }
 .idioma-entrada { display: flex; justify-content: flex-end; }
+
+/* Cambio de pantalla: el contenido se funde en 200 ms. La cabecera queda fuera para que sus
+   enlaces respondan durante el fundido (lo que entra en la transición no recibe clics). */
+:root { view-transition-name: none; }
+main { view-transition-name: contenido; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 200ms; }

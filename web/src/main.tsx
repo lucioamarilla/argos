@@ -6,6 +6,7 @@ import '@fontsource/inter/600.css'
 import '@fontsource/jetbrains-mono/400.css'
 import './estilos.css'
 import { fijarIdioma, idioma, SelectorIdioma, t, type Idioma } from './idioma'
+import { transicion } from './transicion'
 import { CambiarClave, CambiarCorreo, CrearCuenta, Entrar, Olvide } from './acceso'
 import { pedir, type Sesion } from './api'
 import { Cargar } from './cargar'
@@ -22,7 +23,7 @@ import { Usuarios } from './usuarios'
 function usarRuta() {
   const [hash, fijar] = useState(location.hash)
   useEffect(() => {
-    const cambio = () => { fijar(location.hash); window.scrollTo(0, 0) }
+    const cambio = () => transicion(() => { fijar(location.hash); window.scrollTo(0, 0) })
     addEventListener('hashchange', cambio)
     return () => removeEventListener('hashchange', cambio)
   }, [])
@@ -39,13 +40,18 @@ function App() {
   const elegido = useRef(false)
   const guardarIdioma = (i: Idioma) => pedir('/sesion/idioma', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idioma: i }) }).catch(() => undefined)
 
+  // Se funde solo al entrar o salir, no al refrescar los datos de la sesión.
+  const adentro = useRef<boolean>(undefined)
   const fijar = useCallback((s: Sesion | null) => {
     if (s) {
       if (elegido.current) void guardarIdioma(idioma())
       else { fijarIdioma(s.idioma); fijarLengua(s.idioma) }
       elegido.current = false
     }
-    fijarSesion(s)
+    const cambia = adentro.current !== undefined && adentro.current !== !!s
+    adentro.current = !!s
+    if (cambia) transicion(() => fijarSesion(s))
+    else fijarSesion(s)
   }, [])
 
   function elegirIdioma(i: Idioma) {

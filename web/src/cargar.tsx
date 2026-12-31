@@ -2,6 +2,7 @@ import { useState, type DragEvent } from 'react'
 import { pedir, type Cargado, type Revision } from './api'
 import { Ojo, equipos } from './comunes'
 import { t } from './idioma'
+import { transicion } from './transicion'
 
 const MAXIMO = 5 * 1024 * 1024
 const COLUMNAS = 'identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario'
@@ -48,9 +49,11 @@ export function Cargar({ empresa }: { empresa: string }) {
       try { bien.push({ f, revision: await enviar<Revision>(f, true) }) }
       catch (e) { mal.push(`${f.name}: ${(e as Error).message}`) }
     }
-    elegir(bien)
-    fijarError(mal.join(' '))
-    ocupar(false)
+    transicion(() => {
+      elegir(bien)
+      fijarError(mal.join(' '))
+      ocupar(false)
+    })
   }
 
   async function guardar() {
@@ -64,8 +67,7 @@ export function Cargar({ empresa }: { empresa: string }) {
         total.equipos_actualizados += r.equipos_actualizados
         total.equipos_rechazados.push(...r.equipos_rechazados)
       }
-      fijarListo(total)
-      elegir([])
+      transicion(() => { fijarListo(total); elegir([]) })
     } catch (e) {
       fijarError((e as Error).message)
     } finally {
@@ -136,7 +138,7 @@ export function Cargar({ empresa }: { empresa: string }) {
         <p className="suave">{t('Si un equipo ya estaba, su lista de programas se reemplaza por la del archivo.')}</p>
         <div className="botones">
           <button className="boton" disabled={ocupado || revision.equipos === 0} onClick={guardar}>{t('Guardar')}</button>
-          <button className="boton secundario" onClick={() => elegir([])}>{t('Subir otros archivos')}</button>
+          <button className="boton secundario" onClick={() => transicion(() => elegir([]))}>{t('Subir otros archivos')}</button>
         </div>
       </>}
     </>

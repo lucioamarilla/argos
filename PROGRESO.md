@@ -44,6 +44,14 @@ Se frena al final de cada etapa.
 - 457 tests; recorrido de las pantallas de administrador en los tres idiomas en una instalación aparte,
   sin errores de consola. No se recorrió la vista de solo lectura.
 
+## Etapa 15: animaciones (hecha, falta que la pruebes en tu navegador)
+- `web/src/transicion.ts`: fundido de 200 ms con View Transitions, sin librerías. Secciones, entrar y
+  salir, y los pasos de registro, código, clave olvidada y revisión de carga.
+- Con movimiento reducido o sin soporte del navegador, cambia como antes.
+- La cabecera queda fuera de la transición: dentro, los clics en el menú se perdían durante el fundido.
+- Probado en Chrome sin ventana (ancho y 390 px), también los casos sin soporte y movimiento reducido.
+  Falta verlo a ojo, y no se probó en Firefox ni Safari.
+
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
 el archivo es el cuerpo, `Content-Type: text/csv` o `application/json`).
