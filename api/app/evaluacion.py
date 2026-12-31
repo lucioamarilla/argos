@@ -319,3 +319,33 @@ def _corrige(v, reglas, ecosistema, producto, esr) -> str | None:
     topes = [(n, t) for n, t in topes if n and n > v]
     misma = [x for x in topes if x[0][0] == v[0]]
     return min(misma or topes)[1] if topes else None
+
+
+def juzgar_cve(programa: Programa, resultado: Resultado, datos: Datos, cve: str,
+               ahora: datetime | None = None) -> str | None:
+    """¿Este CVE afecta a este programa? "afecta", "no_afecta", "no_lo_se" o
+    None si el CVE es de otro producto. `resultado` es el de `evaluar`.
+
+    Para descartar hace falta una regla de ese CVE para lo instalado: que el
+    CVE no aparezca en una lista no alcanza.
+    """
+    ahora = ahora or datetime.now(timezone.utc)
+    que = reconocer(programa.nombre)
+    if que is None:
+        return NO_SE
+    if not any(r.cve == cve and r.producto == que.producto for r in datos.reglas):
+        return None
+    if any(f.cve == cve for f in resultado.fallas):
+        return "afecta"
+    ecosistema, motivo = ecosistema_de(programa, que)
+    propias = [r for r in datos.por_producto.get((que.producto, ecosistema), [])
+               if r.cve == cve and (not ecosistema or r.paquete == que.paquete)]
+    if motivo or not propias or cve in resultado.inciertas:
+        return NO_SE
+    if que.producto == "chrome" and all(r.fuente == "nvd" for r in propias):
+        return NO_SE
+    # Sin fuentes consultadas (versión ilegible o vacía) o vencidas: no se descarta.
+    if not resultado.fuentes or any(
+            t is None or ahora - t > VIGENCIA_FUENTE for t in resultado.fuentes.values()):
+        return NO_SE
+    return "no_afecta"
