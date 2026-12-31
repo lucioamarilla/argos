@@ -140,6 +140,9 @@ El navegador queda recordado 90 días. Sin `ARGOS_SECRETO` en `.env`, cada reini
 
 El administrador puede renombrar y borrar equipos, y en «Usuarios» ve quién hizo qué.
 
+Para enviar con Gmail, `sh conectar-gmail.sh` pide una contraseña de aplicación, la guarda en `.env`
+(que no se sube a Git) y manda un correo de prueba.
+
 ## Formato CSV
 
 UTF-8, separado por `;`, una fila por programa instalado:
