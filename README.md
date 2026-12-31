@@ -1,22 +1,79 @@
-# Argos
+<div align="center">
 
-Responde una pregunta: **¿esta falla nos afecta?** Cargás el inventario de las PC de una empresa y
-Argos dice qué actualizar primero. Si no puede saberlo, dice "no lo sé"; nunca lo da por bueno.
+<img src="assets/logo.svg" alt="Argos" width="280">
 
-Es una versión para correr en una sola máquina. **No está lista para publicarse en internet ni para
-cargar datos de empresas reales**: antes leé [Límites](#límites) y [Antes de usarlo en serio](#antes-de-usarlo-en-serio).
+**¿Esta falla nos afecta?**
 
-## Instalar
+Cargás el inventario de software de las PC de una empresa y Argos dice qué actualizar primero.
+Si no puede saberlo, dice **«no lo sé»**. Nunca lo da por bueno.
 
-Hace falta Docker con Compose, unos 3 GB de disco e internet.
+![Hecho con Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Hecho con React](https://img.shields.io/badge/React-TypeScript-61DAFB?logo=react&logoColor=black)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
+</div>
+
+> [!WARNING]
+> Es una versión para correr en una sola máquina. **No está lista para publicarse en internet ni para
+> cargar datos de empresas reales.** Antes leé [Límites](#límites) y [Antes de usarlo en serio](#antes-de-usarlo-en-serio).
+
+## Índice
+
+- [Qué hace](#qué-hace)
+- [Cómo funciona](#cómo-funciona)
+- [Requisitos](#requisitos)
+- [Instalación](#instalación)
+- [Uso](#uso)
+- [Formato CSV](#formato-csv)
+- [Qué evalúa](#qué-evalúa)
+- [Copia y restauración de la base](#copia-y-restauración-de-la-base)
+- [Desarrollo](#desarrollo)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Límites](#límites)
+- [Antes de usarlo en serio](#antes-de-usarlo-en-serio)
+
+## Qué hace
+
+- **Une dos cosas:** las fallas publicadas por las fuentes oficiales (CISA KEV, NVD, CVE List, EPSS,
+  MSRC, Mozilla, Debian, Ubuntu y Red Hat OSV) y el inventario de cada PC de la empresa.
+- **Responde por CVE:** para una falla concreta, dice qué equipos y programas le dan.
+- **Ordena el trabajo:** la pantalla de inicio muestra qué hacer primero, por grupo y por equipo.
+- **Es honesto con lo que no sabe:** un dato faltante, un programa no reconocido o una fuente caída
+  quedan como «no lo sé», nunca como «no encontrado» ni como «bien».
+- **Varias empresas, un solo lugar:** cada empresa ve solo sus datos. Los usuarios tienen rol de
+  administrador o de solo lectura.
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+    F[Fuentes oficiales] -->|cada 12 h| S[sincronizar]
+    S --> V[(argos_vulnerabilidades<br/>solo lectura para la API)]
+    I[Script de inventario<br/>Linux / Windows] -->|archivo CSV o JSON| C[Carga en la interfaz]
+    C --> U[(argos_usuarios<br/>una política por empresa)]
+    V --> A[API FastAPI]
+    U --> A
+    A --> W[Interfaz React]
+```
+
+Los scripts de inventario no envían nada por la red: escriben un archivo que vos subís a mano.
+
+## Requisitos
+
+- Docker con Compose.
+- Unos 3 GB de disco y conexión a internet (la primera sincronización baja cerca de 1 GB).
+- El stack se probó solo en Linux. El script de Windows se corre en la PC que se inventaría.
+
+## Instalación
 
 ```sh
 cp .env.example .env
 ```
 
 Editá `.env`: poné cuatro claves propias (solo letras y números) y un `ARGOS_SECRETO` largo.
-`openssl rand -hex 24` genera una. Las claves de la base se fijan la primera vez: cambiarlas
-después en `.env` no las cambia en la base.
+`openssl rand -hex 24` genera una. Las claves de la base se fijan la primera vez: cambiarlas después
+en `.env` no las cambia en la base.
 
 ```sh
 docker compose up -d --build --wait
@@ -29,55 +86,66 @@ Creá la primera cuenta. Pide la clave dos veces (12 caracteres o más) y crea l
 docker compose exec api python -m app.cuentas crear-admin "Mi empresa" yo@ejemplo.com "Mi nombre"
 ```
 
-Abrí http://127.0.0.1:8000 y entrá.
+Abrí <http://127.0.0.1:8000> y entrá.
 
-Para probar con datos inventados: `docker compose exec api python -m app.ficticios` carga cuatro
-empresas (10, 30, 50 y 100 PC). Para verlas, creá un administrador de cada una con el comando de
-arriba, usando su nombre exacto y un correo distinto por empresa, por ejemplo
-`"Cooperativa Los Ceibos (ficticia)"`.
+> [!TIP]
+> Para probar con datos inventados, `docker compose exec api python -m app.ficticios` carga cuatro
+> empresas (10, 30, 50 y 100 PC). Para verlas, creá un administrador de cada una con el comando de
+> arriba, usando su nombre exacto y un correo distinto por empresa, por ejemplo
+> `"Cooperativa Los Ceibos (ficticia)"`.
 
-## Usar
+## Uso
 
-1. **Juntar el inventario.** En "Cargar equipos" se descargan los scripts. No envían nada: escriben un
-   archivo JSON.
+1. **Juntar el inventario.** En «Cargar equipos» se descargan los scripts.
    - Linux: `sh argos-inventario.sh -g "Ventas" -o pc.json`
    - Windows (PowerShell): `powershell -ExecutionPolicy Bypass -File argos-inventario.ps1 -Grupo "Ventas" -Salida pc.json`
-     (**este script todavía no se probó en un Windows real**).
+     > El script de Windows todavía **no se probó en un Windows real**.
 2. **Cargarlo.** Se pueden subir varios archivos juntos, JSON o CSV, y revisarlos antes de guardar.
-3. **Mirar.** Inicio (qué hacer primero), Grupos, cada PC, "¿Nos afecta?" con un número CVE,
+3. **Mirarlo.** Inicio (qué hacer primero), Grupos, cada PC, «¿Nos afecta?» con un número CVE,
    Historial, Reportes en PDF y Fuentes.
 
-Cada usuario pertenece a una empresa. Un administrador carga equipos e invita usuarios; "solo
-lectura" mira y genera reportes. Argos no manda correos: la clave provisoria de un invitado se ve una
-sola vez en pantalla. Si nadie puede entrar:
-`docker compose exec api python -m app.cuentas cambiar-clave yo@ejemplo.com`.
+Cada usuario pertenece a una empresa. Un administrador carga equipos e invita usuarios; «solo
+lectura» mira y genera reportes. Argos no manda correos: la clave provisoria de un invitado se ve una
+sola vez en pantalla. Si alguien no puede entrar:
 
-### Formato CSV
+```sh
+docker compose exec api python -m app.cuentas cambiar-clave yo@ejemplo.com
+```
+
+## Formato CSV
 
 UTF-8, separado por `;`, una fila por programa instalado:
 
-```
+```csv
 identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario;compilacion
 pc-001;ADM-01;Administración;windows 11;25H2;Google Chrome;141.0.7390.55;;2026-10-01;10.0.26200.6725
 ```
 
 `fecha_inventario` y `compilacion` son opcionales. Sin `compilacion` (la revisión de Windows) los
-parches del sistema quedan en "no lo sé". En Linux, `origen` dice cómo se instaló el programa:
-`distro`, `fabricante`, `snap` o `flatpak`. Límites: 5 MB y 20.000 filas por archivo; 2.000 equipos por
-empresa y 100 versiones distintas de un mismo programa o paquete.
+parches del sistema quedan en «no lo sé». En Linux, `origen` dice cómo se instaló el programa:
+`distro`, `fabricante`, `snap` o `flatpak`.
+
+| Límite | Valor |
+|---|---|
+| Tamaño de cada archivo | 5 MB |
+| Filas por archivo | 20.000 |
+| Equipos por empresa | 2.000 |
+| Versiones distintas de un mismo programa o paquete | 100 |
 
 ## Qué evalúa
 
-- **Programas (11):** Chrome, Edge, Firefox, Thunderbird, 7-Zip, Adobe Acrobat Reader, WinRAR,
-  Notepad++, PostgreSQL, Apache HTTP Server y NGINX.
-- **Sistemas:** Windows 10, 11 y Server (por número de revisión); Ubuntu 22.04, 24.04 y 26.04;
-  Debian 12 y 13; Red Hat 8, 9 y 10.
-- Fallas publicadas desde 2021. Las fuentes se actualizan solas cada 12 horas; si una pasa 72 horas
-  sin éxito, lo que dependa de ella queda en "no lo sé". Lo mismo con un inventario de más de 30 días.
+**Programas (11):** Google Chrome, Microsoft Edge, Firefox, Thunderbird, 7-Zip, Adobe Acrobat Reader,
+WinRAR, Notepad++, PostgreSQL, Apache HTTP Server y NGINX.
 
-## Copia de la base y restauración
+**Sistemas:** Windows 10, 11 y Server (por número de revisión); Ubuntu 22.04, 24.04 y 26.04;
+Debian 12 y 13; Red Hat 8, 9 y 10.
 
-Lo propio (empresas, equipos, cuentas, historial y reportes) está en `argos_usuarios`. La base de
+Las fallas publicadas desde 2021. Las fuentes se actualizan solas cada 12 horas. Si una pasa 72 horas
+sin éxito, lo que dependa de ella queda en «no lo sé». Lo mismo pasa con un inventario de más de 30 días.
+
+## Copia y restauración de la base
+
+Lo propio de cada empresa (equipos, cuentas, historial y reportes) está en `argos_usuarios`. La base de
 vulnerabilidades no hace falta copiarla: se vuelve a bajar.
 
 ```sh
@@ -93,25 +161,64 @@ docker compose exec -T postgres pg_restore -U postgres --clean --if-exists --exi
 docker compose up -d --build --wait
 ```
 
-El archivo tiene inventarios y claves cifradas: guardalo como un dato sensible, fuera del repositorio.
+> [!CAUTION]
+> El archivo tiene inventarios y claves cifradas. Guardalo como dato sensible, fuera del repositorio.
 
 ## Desarrollo
 
-- Tests: `docker compose run --rm --build pruebas`
-- Casos conocidos (falsos positivos y negativos): `docker compose exec api python -m app.medir`
-- Interfaz: está en `web/` y se compila dentro de la imagen.
-- `docker compose down` apaga; `docker compose down -v` además **borra los datos**.
+| Qué | Cómo |
+|---|---|
+| Tests | `docker compose run --rm --build pruebas` |
+| Casos conocidos (falsos positivos y negativos) | `docker compose exec api python -m app.medir` |
+| Datos ficticios | `docker compose exec api python -m app.ficticios` |
+| Apagar | `docker compose down` (con `-v` además **borra los datos**) |
+
+La interfaz está en `web/` y se compila dentro de la imagen de la API. Para trabajar en ella fuera de
+Docker: `npm run build` dentro de `web/`.
+
+## Estructura del proyecto
+
+```
+argos/
+├── api/                    Backend en Python (FastAPI, SQLAlchemy, Alembic)
+│   ├── app/                Código de la aplicación (ver abajo)
+│   ├── migraciones/        Migraciones de las dos bases (central y usuarios)
+│   └── tests/              Pruebas automáticas
+├── web/                    Interfaz en React + TypeScript + Vite
+├── db/                     Script de inicialización de PostgreSQL
+├── assets/                 Logo
+├── docs/diseno/            Especificación, diseño y fuentes de datos (CSV)
+├── .claude/agents/         Agentes auxiliares del desarrollo
+├── docker-compose.yml      Servicios: postgres, migrar, api, sincronizar, pruebas
+├── PROGRESO.md             Estado del proyecto y etapas
+└── README.md
+```
+
+Dentro de `api/app/`:
+
+| Módulo | Qué hace |
+|---|---|
+| `main.py` | Rutas de la API y arranque |
+| `sync.py`, `lectores.py`, `descargas.py` | Bajan y leen las fuentes; validan lo que llega |
+| `versiones.py`, `catalogo.py` | Comparan versiones y reconocen nombres de programas |
+| `evaluacion.py`, `consecuencias.py`, `sistema.py` | Deciden el estado de cada equipo frente a una falla |
+| `consultas.py`, `busqueda.py` | Armen las vistas de grupos, equipos y CVE |
+| `carga.py`, `cuerpo.py` | Reciben y validan los inventarios |
+| `empresas.py`, `historial.py`, `ficticios.py` | Empresas, historial y datos de prueba |
+| `cuentas.py`, `sesiones.py`, `db.py` | Usuarios, claves, sesiones y empresa activa en la base |
+| `reportes.py`, `plantillas/reporte.html`, `soporte.py` | Reportes en PDF y soporte de sistemas |
+| `medir.py`, `casos_conocidos.csv` | Mide el motor contra casos conocidos |
+| `scripts/` | Inventario para Linux (`.sh`) y Windows (`.ps1`) |
 
 ## Límites
 
-- "Sin fallas conocidas" no quiere decir seguro: quiere decir que en las fuentes cargadas no hay
+- «Sin fallas conocidas» no quiere decir seguro: quiere decir que en las fuentes cargadas no hay
   ninguna para lo que se evaluó.
-- Todo programa fuera de la lista queda en "no lo sé" (.NET, Office, Java, MySQL, PHP, VLC, Zoom,
+- Todo programa fuera de la lista queda en «no lo sé» (.NET, Office, Java, MySQL, PHP, VLC, Zoom,
   Teams, LibreOffice, SQL Server, clientes de acceso remoto y muchos más).
 - Una PC Ubuntu o Debian casi nunca sale en verde: la distribución publica fallas sin corrección.
   Parte de las correcciones de Ubuntu exige Ubuntu Pro (se aclara).
-- Red Hat nunca sale en verde (la fuente solo trae lo ya corregido). Rocky, AlmaLinux y CentOS no se
-  evalúan.
+- Red Hat nunca sale en verde (la fuente solo trae lo ya corregido). Rocky, AlmaLinux y CentOS no se evalúan.
 - 7-Zip en Windows no sale en verde: para cinco fallas las fuentes no dicen qué versión las corrige.
 - Los parches del sistema se probaron con tests y con un inventario real de Ubuntu, sin contrastarlos
   uno por uno contra los avisos. Nada se probó con un inventario real de Windows.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 80" role="img" aria-label="Argos">
+  <title>Argos</title>
+  <rect width="280" height="80" rx="12" fill="#0F1115"/>
+  <g transform="translate(8 8) scale(6.4)">
+    <path fill="#14B8A6" d="M4 0h2v2H4z"/>
+    <path fill="#F3F4F6" d="M2 2h2v2H2zm4 0h2v2H6zM0 4h2v2H0zm8 0h2v2H8zM0 6h10v2H0zm0 2h2v2H0zm8 0h2v2H8z"/>
+  </g>
+  <text x="84" y="52" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="600" fill="#F3F4F6" letter-spacing="1">argos</text>
+</svg>
