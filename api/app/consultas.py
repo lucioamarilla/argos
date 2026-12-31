@@ -17,8 +17,8 @@ from app.soporte import SIN_SOPORTE, soporte
 ESTADOS = (evaluacion.ALERTA, evaluacion.DESACTUALIZADO, NO_SE, evaluacion.SIN_FALLAS)
 AVISO_SISTEMA = "Los parches del sistema operativo no se evalúan en esta versión"
 
-_EQUIPOS = ("SELECT equipo_id, grupo_id, identificador, nombre, sistema, version_sistema"
-            " FROM equipos")
+_EQUIPOS = ("SELECT equipo_id, grupo_id, identificador, nombre, sistema, version_sistema,"
+            " fecha_inventario FROM equipos")
 _PROGRAMAS = ("SELECT programa_id, p.equipo_id, nombre_original, version, origen,"
               " sistema, version_sistema FROM programas_instalados p"
               " JOIN equipos e USING (empresa_id, equipo_id)")
@@ -60,6 +60,7 @@ def _ficha_equipo(equipo, propios: list) -> dict:
     return {
         "equipo_id": equipo.equipo_id, "grupo_id": equipo.grupo_id,
         "identificador": equipo.identificador, "nombre": equipo.nombre,
+        "fecha_inventario": equipo.fecha_inventario,
         "estado": peor(r.estado for _, r in propios),
         "sistema": {"nombre": equipo.sistema, "version": equipo.version_sistema,
                     "soporte": estado_so, "explicacion": explicacion, "aviso": AVISO_SISTEMA},

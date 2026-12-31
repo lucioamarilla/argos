@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app import versiones
 from app.catalogo import Reconocido, reconocer
+from app.soporte import SIN_SOPORTE, soporte
 
 ALERTA = "alerta"
 DESACTUALIZADO = "desactualizado"
@@ -217,6 +218,17 @@ def _fines_esr(reglas: list[Regla]) -> dict[int, str]:
     return {rama: "9999-12-31" if fin >= corte else fin for rama, fin in ultimo.items()}
 
 
+def _sin_avisos(ecosistema: str, reglas: list[Regla], hoy: date) -> str | None:
+    """Por qué la falta de avisos de una distribución no prueba nada, si es el caso."""
+    sistema, version = ecosistema.split(":")
+    if soporte(sistema, version, hoy)[0] == SIN_SOPORTE:
+        return f"{sistema} {version} ya no tiene soporte: sus avisos pueden estar incompletos"
+    ultimo = max((r.publicada for r in reglas if r.publicada), default=None)
+    if ultimo and hoy - date.fromisoformat(ultimo) > timedelta(days=365):
+        return f"{sistema} {version} no publica avisos de este paquete desde {ultimo}"
+    return None
+
+
 def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> Resultado:
     ahora = ahora or datetime.now(timezone.utc)
     que = reconocer(programa.nombre)
@@ -286,6 +298,9 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
         elif not any(j is False for j, _ in juicios):
             res.inciertas.append(cve)
 
+    abandonada = _sin_avisos(ecosistema, reglas, ahora.date()) if ecosistema else None
+    if abandonada:
+        res.motivos.append(abandonada)
     res.fallas.sort(key=lambda f: (not f.en_kev, -(f.epss or 0), f.cve))
     res.inciertas.sort()
     if viejas:
@@ -298,7 +313,7 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
         t = datos.fuentes.get("kev")
         if res.estado == DESACTUALIZADO and (t is None or ahora - t > VIGENCIA_FUENTE):
             res.motivos.append("No se sabe si alguna está en CISA KEV")
-    elif not viejas and not res.inciertas:
+    elif not viejas and not res.inciertas and not abandonada:
         if not por_cve and not datos.por_producto.get((que.producto, ecosistema)):
             res.motivos.append("No hay datos cargados para este programa")
         else:

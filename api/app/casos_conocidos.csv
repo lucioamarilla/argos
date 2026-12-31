@@ -66,3 +66,5 @@ caso;programa;version;sistema;version_sistema;origen;cve;esperado;enlace;nota
 65;Mozilla Firefox;131.0;ubuntu;24.04;;;no_lo_se;;sin origen de instalación
 66;Adobe Acrobat Reader;24.003.20112;ubuntu;24.04;fabricante;;no_lo_se;;Reader fuera de Windows
 67;7zip;19.00;debian;10;distro;;no_lo_se;;distribución sin datos
+68;firefox;136.0+build3-0ubuntu0.20.04.1;ubuntu;20.04;distro;;no_lo_se;https://ubuntu.com/about/release-cycle;distribución sin soporte estándar
+69;firefox;136.0+build3-0ubuntu0.20.04.1;ubuntu;20.04;distro;CVE-2026-4684;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2026-20/;Mozilla corrige en 149

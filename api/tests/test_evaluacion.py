@@ -106,3 +106,17 @@ def test_catalogo():
     assert reconocer("Mozilla Firefox (x64 es-AR)").producto == "firefox"
     assert reconocer("7-Zip 24.09 (x64)").producto == "7zip"
     assert reconocer("Microsoft Edge WebView2 Runtime") is None
+
+
+@pytest.mark.parametrize("sistema, version_so, publicada", [
+    ("ubuntu", "20.04", "2026-12-01"),    # sin soporte, aunque haya avisos recientes
+    ("ubuntu", "22.04", "2023-09-11"),    # con soporte, pero el paquete dejó de tener avisos
+])
+def test_una_distro_que_dejo_de_avisar_no_dice_que_esta_bien(sistema, version_so, publicada):
+    d = datos(Regla(CVE, "ubuntu", "corregida", "firefox", paquete="firefox",
+                    ecosistema=f"{sistema}:{version_so}", hasta="100", publicada=publicada))
+    nueva = Programa("firefox", "136.0", "distro", sistema, version_so)
+    assert evaluar(nueva, d, AHORA).estado == "no_lo_se"
+    # Lo que sí se sabe que le falta se sigue avisando.
+    vieja = Programa("firefox", "99.0", "distro", sistema, version_so)
+    assert evaluar(vieja, d, AHORA).estado == "desactualizado"

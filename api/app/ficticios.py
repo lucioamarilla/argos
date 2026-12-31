@@ -1,0 +1,180 @@
+"""Cuatro empresas inventadas (10, 30, 50 y 100 PC) cargadas por la API.
+
+    docker compose exec api python -m app.ficticios
+
+Empresas y PC inventadas; versiones reales. La semilla es fija: siempre sale lo
+mismo, y volver a correrlo actualiza en vez de duplicar.
+"""
+import hashlib
+import json
+import random
+import sys
+import time
+import urllib.request
+
+SEMILLA = 2026
+EMPRESAS = {
+    "Cooperativa Los Ceibos (ficticia)": (10, ["Administración", "Depósito"]),
+    "Estudio Arrieta & Paz (ficticia)": (30, ["Contable", "Legal", "Recepción"]),
+    "Clínica del Parque Sur (ficticia)": (50, ["Admisión", "Consultorios", "Facturación"]),
+    "Metalúrgica Tres Ríos (ficticia)": (100, ["Planta"]),
+}
+CABEZA = ("identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;"
+          "fecha_inventario")
+
+# programa -> (al día, atrasada, muy vieja)
+_WINDOWS = {
+    "Google Chrome": ("160.0.8195.45", "158.0.8127.36", "119.0.6045.105"),
+    "Microsoft Edge": ("159.0.4402.78", "157.0.4341.57", "118.0.2088.102"),
+    "Mozilla Firefox": ("162.0.2", "157.0.1", "115.15.0esr"),
+    "7-Zip": ("26.07", "25.01", "16.03"),
+    "Adobe Acrobat Reader": ("26.002.21901", "25.001.20693", "23.003.20284"),
+}
+# (sistema, versión) -> {(programa, origen): (al día, atrasada, muy vieja)}
+_CHROME = {("Google Chrome", "fabricante"):
+           ("160.0.8195.45-1", "158.0.8127.36-1", "124.0.6367.155-1")}
+_LINUX = {
+    ("ubuntu", "24.04"): _CHROME | {
+        ("7zip", "distro"): ("23.01+dfsg-11ubuntu0.1~esm2", "23.01+dfsg-11ubuntu0.1~esm1",
+                             "23.01+dfsg-11"),
+        ("firefox", "snap"): ("162.0.2-1", "157.0.1-1", "131.0-1"),
+    },
+    ("ubuntu", "22.04"): _CHROME | {
+        ("7zip", "distro"): ("21.07+dfsg-4ubuntu0.1~esm2", "21.07+dfsg-4ubuntu0.1~esm1",
+                             "21.07+dfsg-4"),
+    },
+    ("debian", "12"): _CHROME | {
+        ("firefox-esr", "distro"): ("153.9.0esr-1~deb12u1", "153.7.0esr-1~deb12u1",
+                                    "128.3.0esr-1~deb12u1"),
+        ("7zip", "distro"): ("22.01+really26.02+dfsg-0+deb12u1", "22.01+dfsg-8+deb12u1",
+                             "22.01+dfsg-8"),
+    },
+    ("debian", "13"): {
+        ("firefox-esr", "distro"): ("153.9.0esr-1~deb13u1", "153.8.0esr-1~deb13u1",
+                                    "153.7.0esr-1~deb13u1"),
+        ("7zip", "distro"): ("25.01+dfsg-1~deb13u1", "25.00+dfsg-1", "24.08+dfsg-1"),
+    },
+}
+_DESCONOCIDOS = [("WinRAR", "7.01"), ("VLC media player", "3.0.21"), ("Slack", "4.41.105"),
+                 ("Zoom Workplace", "6.3.0"), ("Notepad++", "8.7.1")]
+
+# Casos difíciles, en las primeras PC de cada empresa: (sistema, versión, programas).
+_DIFICILES = [
+    ("windows 11", "25H2", [("Google Chrome", "124.0.6367.201", "")]),     # justo en el límite
+    ("windows 11", "25H2", [("Google Chrome", "124.0.6367.200", "")]),     # un número antes
+    ("windows 11", "25H2", [("7-Zip", "24.09", ""), ("Mozilla Firefox", "131.0.2", "")]),
+    ("windows 11", "25H2", [("Google Chrome", "", "")]),                   # versión vacía
+    ("windows 11", "24H2", [("7-Zip", "veinticuatro", "")]),               # versión ilegible
+    ("windows 11", "25H2", [("Programa Interno de Turnos", "2.1", "")]),   # desconocido
+    ("windows 10", "22H2", [("Google Chrome", "160.0.8195.45", "")]),      # sin soporte
+    ("ubuntu", "20.04", [("firefox", "136.0+build3-0ubuntu0.20.04.1", "distro")]),  # sin avisos
+    ("ubuntu", "24.04", [("firefox", "1:1snap1-0ubuntu1", "distro")]),     # puente a snap
+    ("debian", "11", []),                                                  # sin programas
+]
+
+
+def _programas(azar: random.Random, sistema: str, version_so: str) -> list[tuple]:
+    perfil = azar.choices((0, 1, 2), weights=(55, 30, 15))[0]
+    if sistema.startswith("windows"):
+        disponibles = {(n, ""): v for n, v in _WINDOWS.items()}
+    else:
+        disponibles = _LINUX[(sistema, version_so)]
+    elegidos = azar.sample(sorted(disponibles), azar.randint(1, min(4, len(disponibles))))
+    lista = []
+    for nombre, origen in elegidos:
+        # No toda la PC está igual: a veces un programa quedó distinto que el resto.
+        nivel = perfil if azar.random() < 0.85 else azar.randrange(3)
+        lista.append((nombre, disponibles[(nombre, origen)][nivel], origen))
+    if azar.random() < 0.3:
+        nombre, version = azar.choice(_DESCONOCIDOS)
+        lista.append((nombre, version, ""))
+    return lista
+
+
+def generar() -> dict[str, list[dict]]:
+    """empresa -> equipos. Sin red ni reloj: depende solo de la semilla."""
+    azar = random.Random(SEMILLA)
+    salida = {}
+    for empresa, (cantidad, grupos) in EMPRESAS.items():
+        equipos = []
+        for n in range(cantidad):
+            if n < len(_DIFICILES):
+                sistema, version_so, programas = _DIFICILES[n]
+            else:
+                sistema, version_so = azar.choices(
+                    [("windows 11", "25H2"), ("windows 11", "24H2"), ("windows 11", "23H2"),
+                     ("windows 10", "22H2"), ("ubuntu", "24.04"), ("ubuntu", "22.04"),
+                     ("debian", "12"), ("debian", "13")],
+                    weights=(40, 15, 5, 12, 12, 6, 6, 4))[0]
+                programas = _programas(azar, sistema, version_so)
+            grupo = grupos[n % len(grupos)]
+            equipos.append({
+                "identificador": hashlib.sha256(f"{empresa}:{n}".encode()).hexdigest()[:32],
+                "equipo": f"{grupo[:3].upper()}-{n + 1:03}", "grupo": grupo,
+                "sistema": sistema, "version_sistema": version_so,
+                "fecha_inventario": f"2026-12-{azar.randint(1, 30):02}",
+                "programas": [{"programa": p, "version": v, "origen": o}
+                              for p, v, o in programas],
+            })
+        salida[empresa] = equipos
+    return salida
+
+
+def a_csv(equipos: list[dict]) -> str:
+    filas = [CABEZA]
+    for e in equipos:
+        for p in e["programas"] or [{"programa": "", "version": "", "origen": ""}]:
+            filas.append(";".join((
+                e["identificador"], e["equipo"], e["grupo"], e["sistema"], e["version_sistema"],
+                p["programa"], p["version"], p["origen"], e["fecha_inventario"])))
+    return "\n".join(filas) + "\n"
+
+
+def _pedir(base: str, ruta: str, cuerpo: str | None = None, tipo="application/json"):
+    pedido = urllib.request.Request(
+        base + ruta, data=None if cuerpo is None else cuerpo.encode(),
+        headers={"Content-Type": tipo} if cuerpo is not None else {})
+    with urllib.request.urlopen(pedido, timeout=60) as respuesta:
+        return json.load(respuesta)
+
+
+def _medir(base: str, ruta: str, veces: int = 5) -> tuple[float, float, dict]:
+    tiempos = []
+    for _ in range(veces):
+        inicio = time.perf_counter()
+        respuesta = _pedir(base, ruta)
+        tiempos.append(time.perf_counter() - inicio)
+    tiempos.sort()
+    return tiempos[veces // 2], tiempos[-1], respuesta
+
+
+def main(base: str = "http://127.0.0.1:8000") -> None:
+    existentes = {e["nombre"]: e["empresa_id"] for e in _pedir(base, "/empresas")}
+    ids = {}
+    for empresa, equipos in generar().items():
+        ids[empresa] = existentes.get(empresa) or _pedir(
+            base, "/empresas", json.dumps({"nombre": empresa}))["empresa_id"]
+        ruta = f"/empresas/{ids[empresa]}/carga"
+        r = _pedir(base, ruta, a_csv(equipos), "text/csv")
+        # Un equipo repetido, subido aparte como JSON: tiene que actualizarse.
+        otra = _pedir(base, ruta, json.dumps(equipos[-1]))
+        print(f"{empresa}: {r['equipos_creados']} creados, {r['equipos_actualizados']} "
+              f"actualizados, {len(r['errores'])} errores, "
+              f"{len(r['no_reconocidos'])} programas no reconocidos; repetido: "
+              f"{otra['equipos_creados']} creados, {otra['equipos_actualizados']} actualizado")
+
+    # La empresa de 100 PC, todas en un grupo.
+    empresa = ids["Metalúrgica Tres Ríos (ficticia)"]
+    mediana, peor, r = _medir(base, f"/empresas/{empresa}/cve/CVE-2024-4671")
+    impacto = r["impacto"]
+    print(f"CVE-2024-4671 en 100 PC: mediana {mediana:.2f} s, peor {peor:.2f} s; "
+          f"afecta={impacto['afecta']}, {len(impacto['afectados'])} afectadas, "
+          f"{len(impacto['sin_confirmar'])} sin confirmar")
+    for grupo in _pedir(base, f"/empresas/{empresa}/grupos"):
+        mediana, peor, r = _medir(base, f"/empresas/{empresa}/grupos/{grupo['grupo_id']}")
+        print(f"Grupo {r['nombre']} ({r['equipos_total']} PC): mediana {mediana:.2f} s, "
+              f"peor {peor:.2f} s; {r['por_estado']}, sin soporte: {r['sin_soporte']}")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:2])

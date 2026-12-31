@@ -3,10 +3,12 @@ import uuid
 from contextlib import contextmanager
 from functools import cache
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import consultas
+from app import carga, consultas
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
 from app.lectores import es_cve
@@ -60,6 +62,67 @@ def _o_404(ficha: dict | None, que: str) -> dict:
     return ficha
 
 
+def _empresas(usuarios) -> list[dict]:
+    """Único lugar que ve más de una empresa: nombre e id, para elegir sin login."""
+    usuarios.execute(text("SELECT set_config('app.listar_empresas', 'si', true)"))
+    filas = usuarios.execute(text("SELECT empresa_id, nombre FROM empresas ORDER BY nombre"))
+    return [dict(f) for f in filas.mappings()]
+
+
+class EmpresaNueva(BaseModel):
+    nombre: str = Field(min_length=1, max_length=128)
+
+
+@app.get("/empresas")
+def empresas():
+    with transaccion(USUARIOS) as usuarios:
+        return _empresas(usuarios)
+
+
+@app.post("/empresas", status_code=201)
+def crear_empresa(nueva: EmpresaNueva):
+    nombre = nueva.nombre.strip()
+    if not nombre or not nombre.isprintable():
+        raise HTTPException(422, "Nombre no válido")
+    with transaccion(USUARIOS) as usuarios:
+        if any(e["nombre"].lower() == nombre.lower() for e in _empresas(usuarios)):
+            raise HTTPException(409, "Ya existe una empresa con ese nombre")
+        empresa_id = uuid.uuid4()
+        fijar_empresa(usuarios, empresa_id)
+        usuarios.execute(text("INSERT INTO empresas (empresa_id, nombre) VALUES (:e, :n)"),
+                         {"e": empresa_id, "n": nombre})
+    return {"empresa_id": empresa_id, "nombre": nombre}
+
+
+_LECTORES = {"text/csv": carga.leer_csv, "application/json": carga.leer_json}
+
+
+def _cargar(empresa_id: uuid.UUID, leer, contenido: bytes) -> dict:
+    try:
+        lectura = leer(contenido)
+    except carga.ArchivoInvalido as error:
+        raise HTTPException(422, str(error)) from None
+    with de_empresa(empresa_id) as (_, usuarios):
+        return carga.guardar(usuarios, empresa_id, lectura)
+
+
+@app.post("/empresas/{empresa_id}/carga")
+async def cargar(empresa_id: uuid.UUID, pedido: Request):
+    """El archivo va como cuerpo del pedido, con Content-Type text/csv o application/json.
+
+    Esos tipos además impiden que otra página web lo mande sin permiso del navegador.
+    """
+    leer = _LECTORES.get(pedido.headers.get("content-type", "").split(";")[0].strip().lower())
+    if leer is None:
+        raise HTTPException(415, "Content-Type tiene que ser text/csv o application/json")
+    contenido = bytearray()
+    async for parte in pedido.stream():
+        contenido += parte
+        if len(contenido) > carga.MAX_BYTES:
+            raise HTTPException(413, "El archivo supera los 5 MB")
+    return await run_in_threadpool(_cargar, empresa_id, leer, bytes(contenido))
+
+
 @app.get("/empresas/{empresa_id}/programas/{programa_id}")
 def programa(empresa_id: uuid.UUID, programa_id: uuid.UUID):
     with de_empresa(empresa_id) as (central, usuarios):
@@ -70,6 +133,15 @@ def programa(empresa_id: uuid.UUID, programa_id: uuid.UUID):
 def equipo(empresa_id: uuid.UUID, equipo_id: uuid.UUID):
     with de_empresa(empresa_id) as (central, usuarios):
         return _o_404(consultas.estado_equipo(central, usuarios, equipo_id), "el equipo")
+
+
+@app.get("/empresas/{empresa_id}/grupos")
+def grupos(empresa_id: uuid.UUID):
+    with de_empresa(empresa_id) as (_, usuarios):
+        return [dict(f) for f in usuarios.execute(text(
+            "SELECT grupo_id, g.nombre, count(equipo_id) AS equipos FROM grupos g "
+            "LEFT JOIN equipos e USING (empresa_id, grupo_id) "
+            "GROUP BY grupo_id, g.nombre ORDER BY g.nombre")).mappings()]
 
 
 @app.get("/empresas/{empresa_id}/grupos/{grupo_id}")

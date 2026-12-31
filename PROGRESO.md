@@ -1,29 +1,17 @@
 # Progreso de Argos
 
 ## Estado
-**Etapa 2 aprobada. Etapa 3 a medias (31/12/2026): falta la carga y los datos ficticios.**
-La carga NO se programa hasta que se apruebe el formato de abajo.
+**Etapa 3 terminada (31/12/2026). Etapa 4 en curso.** El usuario aprobó el formato de carga y pidió
+seguir hasta terminar todas las etapas sin esperar verificación.
 
-## Formato de carga propuesto (sin aprobar)
-CSV (muchos equipos): UTF-8, separador `;`, una fila por programa instalado. La empresa va en la URL.
+## Formato de carga (aprobado)
+CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
+el archivo es el cuerpo, `Content-Type: text/csv` o `application/json`).
 `identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario`
-- `identificador`: estable por PC, hasta 128 caracteres. El script futuro usará un hash de
-  MachineGuid (Windows) o `/etc/machine-id` (Linux).
-- `sistema`: `windows 10`, `windows 11`, `ubuntu`, `debian`. `origen` (Linux): `distro`, `fabricante`,
-  `snap`, `flatpak`. `fecha_inventario` opcional (AAAA-MM-DD; necesita una columna nueva).
-- PC sin programas: una fila con `programa` vacío. Grupo que no existe: se crea.
-
-JSON (un equipo): `{"identificador","equipo","grupo","sistema","version_sistema",
-"fecha_inventario","programas":[{"programa","version","origen"}]}`
-
-Reglas: repetir un equipo reemplaza su lista de programas; los que no vienen no se tocan. Si una fila
-de un equipo tiene error, se rechaza el equipo entero (una lista a medias podría verse verde).
-Mismo identificador con datos distintos en un archivo = error. Límite: 5 MB y 20.000 filas.
-Dato vacío o desconocido no es error: se carga y queda "no lo sé".
-
-Empresa sin login (sin aprobar): va en la URL; `POST /empresas` la crea y `GET /empresas` lista
-nombre e id con una política RLS extra, solo de lectura y solo sobre `empresas`, que se activa
-explícitamente en esa transacción.
+JSON (un equipo): `{"identificador","equipo","grupo","sistema","version_sistema","fecha_inventario",
+"programas":[{"programa","version","origen"}]}`. `fecha_inventario` es opcional.
+Repetir un equipo reemplaza su lista. Un equipo con error se rechaza entero. Una fila que no se puede
+atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.000 filas.
 
 ## Hecho
 - Etapa 1: compose, dos bases, roles, RLS, `/salud`.
@@ -34,9 +22,13 @@ explícitamente en esa transacción.
 - Etapa 3 (parcial): `GET /empresas/{id}/` + `programas/{id}`, `equipos/{id}`, `grupos/{id}`, `cve/{cve}`
   (`app/consultas.py`). "¿Nos afecta?" solo dice "no" si se descartó en todos los programas de todas las
   PC; un programa no reconocido o una PC sin programas lo deja en "no lo sé". 87 tests.
-- Medido con 100 PC inventadas y 5 programas cada una: grupo 1,8 s, CVE 2,0 s (a mejorar).
-- 67 casos en `api/app/casos_conocidos.csv`: **65 aciertos, 0 falsos negativos, 0 falsos positivos,
-  2 "no lo sé"**.
+- Etapa 3: `POST/GET /empresas` (listado con política RLS solo de lectura sobre `empresas`), carga,
+  `GET /empresas/{id}/grupos` y datos ficticios: `docker compose exec api python -m app.ficticios`.
+  Grupo de 100 PC: 1,7 s (mediana); búsqueda de un CVE: 1,9 s. El tiempo se va en comparar versiones
+  en Python (`versiones.numerica`), no en la base.
+- Corregido un falso negativo de la etapa 2: una distro sin soporte, o un paquete de Ubuntu sin avisos
+  hace más de un año, ya no puede salir "sin fallas conocidas".
+- 69 casos: 66 aciertos, 0 falsos negativos, 0 falsos positivos, 3 "no lo sé". 109 tests.
 
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).
