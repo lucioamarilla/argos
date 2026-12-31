@@ -126,14 +126,21 @@ dd { margin: 0; }
 .pasos li::before { content: counter(paso); display: block; margin-top: 12px; color: var(--acento); font: 32px 'JetBrains Mono', monospace; }
 
 .acceso { max-width: 360px; margin: 40px auto; display: flex; flex-direction: column; gap: 12px; }
-.acceso label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--suave); }
+.acceso label, .campo { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--suave); }
 .acceso input { font: inherit; color: var(--texto); background: var(--superficie); border: 1px solid var(--borde); padding: 10px; }
 .quien { display: flex; flex-direction: column; text-align: right; font-size: 13px; }
 .quien small, .quien a { color: var(--suave); }
 button.enlace { background: none; border: 0; padding: 0; color: var(--acento); font: inherit; text-decoration: underline; cursor: pointer; }
 
-.con-ojo { display: flex; align-items: center; gap: 10px; }
-.con-ojo input { flex: 1; min-width: 0; }
+.con-ojo { position: relative; display: flex; }
+.con-ojo input { flex: 1; min-width: 0; padding-right: 46px; }
+.con-ojo input::-ms-reveal { display: none; }   /* Edge agrega su propio ojo */
+.ver-clave { position: absolute; inset: 0 0 0 auto; width: 44px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--acento); cursor: pointer; }
+.ver-clave:hover { color: var(--texto); }
+.ver-clave:focus-visible { outline-offset: -3px; }
+.tachado { stroke-dasharray: 1; transition: stroke-dashoffset 160ms ease-out, opacity 160ms; }
+.tachado.abierto { stroke-dashoffset: 1; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .tachado { transition: none; } }
 
 .idioma { font: inherit; font-size: .85rem; padding: .2rem .4rem; background: var(--fondo); color: var(--texto); }
 .idioma-entrada { display: flex; justify-content: flex-end; }

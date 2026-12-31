@@ -24,7 +24,7 @@ Se frena al final de cada etapa.
 ## Etapa 13: claves, códigos y equipos (terminada, falta que la apruebes)
 - Código por correo: navegador nuevo, clave olvidada, cambio de clave y de correo (`app/codigos.py`).
   Sin correo configurado no se piden. Navegador recordado 90 días en una cookie firmada.
-- Botón «Ver» en las claves. Freno de intentos en la base (`app/frenos.py`, claves resumidas).
+- Botón para ver la clave. Freno de intentos en la base (`app/frenos.py`, claves resumidas).
 - Renombrar y borrar equipos (solo administrador); el inventario no pisa el nombre elegido.
 - Registro de actividad en «Usuarios»: la API puede agregar y leer, no modificar ni borrar.
 - `frenos` tiene `empresa_id` en cero y RLS propio: se frena antes de saber la empresa.
@@ -55,6 +55,21 @@ Se frena al final de cada etapa.
   desplazada, se superponía con la nueva, el alto se encogía y la barra corría todo 15 px. Corregido:
   la vieja no se dibuja, la nueva aparece, sin animar tamaño ni posición, y `scrollbar-gutter: stable`.
   Para revisar animaciones hay que mirar fotogramas, no solo duraciones.
+
+## Revisión del 31/12/2026 (sin aprobar qué se arregla)
+- Hecho: el botón «Ver» de las claves es un ojo dentro del campo, tachado cuando la clave no se ve.
+- 457 tests; recorrido de administrador en una instalación aparte, a 1440 y 390 px, sin desbordes.
+- Encontrado y sin arreglar:
+  1. Con la API caída al abrir, muestra la entrada como si no hubiera sesión (`main.tsx`, `afuera`).
+  2. Una dirección mal formada (`#/cve/%E0%A4%A`) deja la página en blanco (`usarRuta`).
+  3. `PATCH /usuarios/{id}` vacío anota «Desactivó un usuario» y cierra sus sesiones. La web no lo manda.
+  4. `ARGOS_SECRETO` falta en el `.env`: cada reinicio cierra las sesiones y olvida los navegadores.
+  5. Cambiar de idioma borra lo escrito en un formulario (`<main key={lengua}>`).
+  6. Sin cabeceras de seguridad (CSP, X-Frame-Options, nosniff en la web). Hacer antes de la etapa 16.
+  7. El README todavía dice que faltan el registro de actividad y el freno en la base: ya están.
+- Animaciones: el fundido dura 200 ms, pero Inicio y Grupos tardan cerca de 1 s en traer datos. Se anima
+  «Mirando…» y el contenido aparece de golpe.
+- En el celular la cabecera ocupa unos 250 px de 844.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,

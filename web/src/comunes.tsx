@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ESTADOS, type Estado, type Fuente, type PorEstado } from './api'
 import { t, type Clave as Texto } from './idioma'
@@ -100,18 +100,27 @@ export const fecha = (iso: string | null) =>
   iso ? iso.slice(0, 10).split('-').reverse().join('/') : t('sin dato')
 export const equipos = (n: number) => n === 1 ? t('1 equipo') : t('{n} equipos', { n })
 
-/** Campo de clave con botón para verla mientras se escribe. */
+/** Campo de clave con botón para verla mientras se escribe. El ojo muestra el estado: tachado, no se ve. */
 export function Clave({ etiqueta, valor, alEscribir, nueva = false }: {
   etiqueta: string; valor: string; alEscribir: (v: string) => void; nueva?: boolean
 }) {
   const [visible, mostrar] = useState(false)
+  const id = useId()
+  const accion = visible ? t('Ocultar la clave') : t('Mostrar la clave')
   return (
-    <label>{etiqueta}
+    <div className="campo">
+      <label htmlFor={id}>{etiqueta}</label>
       <span className="con-ojo">
-        <input type={visible ? 'text' : 'password'} autoComplete={nueva ? 'new-password' : 'current-password'} required minLength={nueva ? 12 : undefined} maxLength={128} value={valor} onChange={(e) => alEscribir(e.target.value)} />
-        <button type="button" className="enlace" aria-pressed={visible} onClick={() => mostrar(!visible)}>{visible ? t('Ocultar') : t('Ver')}</button>
+        <input id={id} type={visible ? 'text' : 'password'} autoComplete={nueva ? 'new-password' : 'current-password'} required minLength={nueva ? 12 : undefined} maxLength={128} value={valor} onChange={(e) => alEscribir(e.target.value)} />
+        <button type="button" className="ver-clave" aria-label={accion} title={accion} onClick={() => mostrar(!visible)}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+            <path d="M2 12Q12 1.5 22 12Q12 22.5 2 12Z" strokeLinejoin="round" />
+            <circle cx="12" cy="12" r="3" />
+            <path className={visible ? 'tachado abierto' : 'tachado'} pathLength={1} d="M4 20L20 4" />
+          </svg>
+        </button>
       </span>
-    </label>
+    </div>
   )
 }
 
