@@ -9,14 +9,14 @@ const PARA_QUE: Record<string, string> = {
 }
 const hora = (iso: string | null) => iso ? new Date(iso).toLocaleString('es-AR', { hourCycle: 'h23' }) : 'nunca'
 
-export function Fuentes({ empresa }: { empresa?: string }) {
+export function Fuentes({ puedeActualizar }: { puedeActualizar: boolean }) {
   const [vuelta, recargar] = useState(0)
   const [aviso, avisar] = useState('')
   const fuentes = usar<Fuente[]>(`/fuentes?v=${vuelta}`)
 
   async function actualizar() {
     try {
-      await pedir(`/empresas/${empresa}/fuentes/actualizar`, { method: 'POST' })
+      await pedir(`/fuentes/actualizar`, { method: 'POST' })
       avisar('Pedido hecho. Bajar todo puede tardar varios minutos; recargá la página para ver cómo va.')
       setTimeout(() => recargar((v) => v + 1), 20000)
     } catch (problema) {
@@ -45,7 +45,7 @@ export function Fuentes({ empresa }: { empresa?: string }) {
             </tr>
           ))}</tbody>
         </table></div>
-        {empresa && <p><button className="boton" onClick={actualizar}>Actualizar ahora</button></p>}
+        {puedeActualizar && <p><button className="boton" onClick={actualizar}>Actualizar ahora</button></p>}
         {aviso && <p className="suave" role="status">{aviso}</p>}
         <p className="suave">La sincronización corre sola cada 12 horas. Una fuente sin éxito en 72 horas deja en “no lo sé” lo que dependa de ella.</p>
       </>}</Carga>

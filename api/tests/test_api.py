@@ -3,7 +3,6 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app import consultas, main
@@ -20,7 +19,7 @@ def datos(dia=HOY):
 
 
 @pytest.fixture
-def api(conectar, monkeypatch):
+def api(conectar, monkeypatch, cliente_de):
     """La API sobre transacciones que se deshacen, con reglas de prueba."""
     central, usuarios = conectar(CENTRAL, "sync"), conectar()
     central.execute(text(
@@ -43,7 +42,7 @@ def api(conectar, monkeypatch):
 
     monkeypatch.setattr(main, "transaccion", transaccion)
     monkeypatch.setattr(consultas, "cargar_datos", lambda *_: datos())
-    return TestClient(main.app), usuarios
+    return cliente_de, usuarios
 
 
 def cargar(usuarios, *equipos):
@@ -121,7 +120,6 @@ def test_lo_de_otra_empresa_no_existe(api):
     e, _, _ = cargar(usuarios, [AL_DIA])
     assert cliente.get(f"/empresas/{e}/grupos/{grupo_ajeno}").status_code == 404
     assert cliente.get(f"/empresas/{e}/equipos/{equipo_ajeno}").status_code == 404
-    assert cliente.get(f"/empresas/{uuid.uuid4()}/cve/{CVE}").status_code == 404
     assert cliente.get(f"/empresas/{e}/cve/nada").status_code == 422
 
 

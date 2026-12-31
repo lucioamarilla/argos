@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react'
-import { pedir, type Cargado, type Empresa, type Revision } from './api'
+import { pedir, type Cargado, type Revision } from './api'
 import { Ojo, equipos } from './comunes'
 
 const MAXIMO = 5 * 1024 * 1024
@@ -22,7 +22,7 @@ function juntar(lista: Archivo[]): Revision {
   }
 }
 
-export function Cargar({ empresa }: { empresa: Empresa }) {
+export function Cargar({ empresa }: { empresa: string }) {
   const [archivos, elegir] = useState<Archivo[]>([])
   const [listo, fijarListo] = useState<Cargado>()
   const [error, fijarError] = useState('')
@@ -30,7 +30,7 @@ export function Cargar({ empresa }: { empresa: Empresa }) {
   const revision = archivos.length ? juntar(archivos) : undefined
 
   const enviar = <T,>(f: File, revisar: boolean) =>
-    pedir<T>(`/empresas/${empresa.empresa_id}/carga?revisar=${revisar}`, {
+    pedir<T>(`/carga?revisar=${revisar}`, {
       method: 'POST', body: f,
       headers: { 'Content-Type': f.name.toLowerCase().endsWith('.json') ? 'application/json' : 'text/csv' },
     })
@@ -76,7 +76,7 @@ export function Cargar({ empresa }: { empresa: Empresa }) {
 
   return (
     <>
-      <p className="migas">cargar / {empresa.nombre}</p>
+      <p className="migas">cargar / {empresa}</p>
       <h1>{revision ? 'Revisá antes de guardar.' : 'Sumá equipos para que Argos los mire.'}</h1>
       {error && <p className="aviso" role="alert">{error}</p>}
       {ocupado && <p className="suave" role="status">Leyendo el archivo…</p>}
@@ -84,7 +84,7 @@ export function Cargar({ empresa }: { empresa: Empresa }) {
       {listo && <>
         <p role="status">Guardado: {equipos(listo.equipos_creados)} nuevos y {listo.equipos_actualizados} actualizados
           {listo.equipos_rechazados.length > 0 && `. Sin cargar por errores: ${listo.equipos_rechazados.length}`}.</p>
-        <p><a className="boton" href={`#/e/${empresa.empresa_id}/inicio`}>Ver qué actualizar</a></p>
+        <p><a className="boton" href={`#/inicio`}>Ver qué actualizar</a></p>
       </>}
 
       {!revision && <>

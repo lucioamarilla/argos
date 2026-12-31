@@ -51,7 +51,7 @@ function queHacer(q: FichaEquipo): [string, string] {
   return ['Sin fallas conocidas.', 'No hace falta actualizar lo evaluado.']
 }
 
-function Parches({ q, empresa }: { q: FichaEquipo; empresa: string }) {
+function Parches({ q }: { q: FichaEquipo }) {
   const s = q.sistema
   return (
     <details>
@@ -70,7 +70,7 @@ function Parches({ q, empresa }: { q: FichaEquipo; empresa: string }) {
           <thead><tr><th>Falla</th><th>Paquete</th><th>Instalada</th><th>Corrige</th></tr></thead>
           <tbody>{s.fallas.map((f) => (
             <tr key={f.cve}>
-              <td className="mono"><a href={`#/e/${empresa}/cve/${f.cve}`}>{f.cve}</a>{f.en_kev && <span className="kev"> en ataques</span>}</td>
+              <td className="mono"><a href={`#/cve/${f.cve}`}>{f.cve}</a>{f.en_kev && <span className="kev"> en ataques</span>}</td>
               <td className="mono">{f.paquete ?? 'Windows'}</td>
               <td className="mono">{f.instalada}</td>
               <td className="mono">{f.corrige ?? 'sin corrección'}{f.requiere_pro && ' (Ubuntu Pro)'}</td>
@@ -83,7 +83,7 @@ function Parches({ q, empresa }: { q: FichaEquipo; empresa: string }) {
   )
 }
 
-function Detalle({ p, empresa }: { p: Programa; empresa: string }) {
+function Detalle({ p }: { p: Programa }) {
   return (
     <details>
       <summary className="programa">
@@ -101,7 +101,7 @@ function Detalle({ p, empresa }: { p: Programa; empresa: string }) {
             <thead><tr><th>Falla</th><th>Corrige</th><th>Fuente</th><th>Publicada</th><th>Probabilidad (EPSS)</th></tr></thead>
             <tbody>{p.fallas.map((f) => (
               <tr key={f.cve}>
-                <td className="mono"><a href={`#/e/${empresa}/cve/${f.cve}`}>{f.cve}</a>{f.en_kev && <span className="kev"> en ataques</span>}</td>
+                <td className="mono"><a href={`#/cve/${f.cve}`}>{f.cve}</a>{f.en_kev && <span className="kev"> en ataques</span>}</td>
                 <td className="mono">{f.corrige ?? 'no lo sé'}</td>
                 <td>{FUENTE[f.fuente] ?? f.fuente}</td>
                 <td className="mono">{f.publicada ? fecha(f.publicada) : 'sin dato'}</td>
@@ -116,14 +116,14 @@ function Detalle({ p, empresa }: { p: Programa; empresa: string }) {
   )
 }
 
-export function Pc({ empresa, equipo }: { empresa: string; equipo: string }) {
-  const ficha = usar<FichaEquipo>(`/empresas/${empresa}/equipos/${equipo}`)
+export function Pc({ equipo }: { equipo: string }) {
+  const ficha = usar<FichaEquipo>(`/equipos/${equipo}`)
   return (
     <Carga de={ficha}>{(q) => {
       const [titulo, detalle] = queHacer(q)
       const despues = q.programas.slice(1).filter((p) => p.fallas_total > 0)
       return <>
-        <p className="migas"><a href={`#/e/${empresa}/grupos`}>grupos</a> / <a href={`#/e/${empresa}/grupos/${q.grupo_id}`}>{q.grupo}</a> / {q.nombre}</p>
+        <p className="migas"><a href={`#/grupos`}>grupos</a> / <a href={`#/grupos/${q.grupo_id}`}>{q.grupo}</a> / {q.nombre}</p>
         <div className="encabezado-pc">
           <Ojo estado={q.estado} ancho={110} />
           <div><h1 className="titular">{titulo}</h1><p>{detalle}</p></div>
@@ -146,8 +146,8 @@ export function Pc({ empresa, equipo }: { empresa: string; equipo: string }) {
             </>}
           </aside>
           <section>
-            <ul className="lineas"><li><Parches q={q} empresa={empresa} /></li>{q.programas.map((p) =>
-              <li key={p.programa_id}><Detalle p={p} empresa={empresa} /></li>)}</ul>
+            <ul className="lineas"><li><Parches q={q} /></li>{q.programas.map((p) =>
+              <li key={p.programa_id}><Detalle p={p} /></li>)}</ul>
           </section>
         </div>
       </>

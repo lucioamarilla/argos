@@ -9,21 +9,21 @@ const TIPOS: [string, string, string][] = [
 ]
 const NOMBRE = Object.fromEntries(TIPOS.map(([id, n]) => [id, n]))
 
-export function Reportes({ empresa, grupo }: { empresa: string; grupo?: string }) {
+export function Reportes({ grupo }: { grupo?: string }) {
   const [vuelta, recargar] = useState(0)
-  const resumen = usar<ResumenEmpresa>(`/empresas/${empresa}/resumen`)
-  const lista = usar<Reporte[]>(`/empresas/${empresa}/reportes?v=${vuelta}`)
+  const resumen = usar<ResumenEmpresa>(`/resumen`)
+  const lista = usar<Reporte[]>(`/reportes?v=${vuelta}`)
   const [alcance, elegir] = useState(grupo ?? '')
   const [haciendo, hacer] = useState('')
   const [nuevo, fijar] = useState<string>()
   const [error, fallar] = useState('')
-  const url = (id: string) => `/empresas/${empresa}/reportes/${id}.pdf`
+  const url = (id: string) => `/reportes/${id}.pdf`
 
   async function generar(tipo: string) {
     hacer(tipo)
     fallar('')
     try {
-      const r = await pedir<{ reporte_id: string }>(`/empresas/${empresa}/reportes`, {
+      const r = await pedir<{ reporte_id: string }>(`/reportes`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tipo, grupo_id: alcance || null }),
       })

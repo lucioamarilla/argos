@@ -4,13 +4,13 @@ import { Ojo, equipos, fecha } from './comunes'
 
 const INTENTOS = 20   // cada 3 segundos
 
-function Afectados({ quienes, empresa }: { quienes: Afectado[]; empresa: string }) {
+function Afectados({ quienes }: { quienes: Afectado[] }) {
   return (
     <div className="desliza"><table>
       <thead><tr><th>Equipo</th><th>Grupo</th><th>Programa</th><th>Instalada</th><th>Corrige</th></tr></thead>
       <tbody>{quienes.flatMap((q) => (q.programas.length ? q.programas : [null]).map((p, i) => (
         <tr key={`${q.equipo_id}-${i}`}>
-          <td className="mono"><a href={`#/e/${empresa}/pc/${q.equipo_id}`}>{q.nombre}</a></td>
+          <td className="mono"><a href={`#/pc/${q.equipo_id}`}>{q.nombre}</a></td>
           <td>{q.grupo}</td>
           <td>{p ? p.nombre : 'sin programas'}</td>
           <td className="mono">{p ? p.version ?? 'sin versión' : '—'}</td>
@@ -21,7 +21,7 @@ function Afectados({ quienes, empresa }: { quienes: Afectado[]; empresa: string 
   )
 }
 
-function Respuesta({ r, empresa, agotado }: { r: RespuestaCve; empresa: string; agotado: boolean }) {
+function Respuesta({ r, agotado }: { r: RespuestaCve; agotado: boolean }) {
   const { impacto, ficha } = r
   const titulo = impacto.afecta === 'si' ? `Sí, afecta a ${equipos(impacto.afectados.length)}.`
     : impacto.afecta === 'no' ? 'No afecta a los programas cargados.' : 'No lo sé si los afecta.'
@@ -56,10 +56,10 @@ function Respuesta({ r, empresa, agotado }: { r: RespuestaCve; empresa: string; 
           {ficha.correcciones.map((c) => <p key={c.programa}><strong>{c.programa}</strong><br />{c.texto}.</p>)}</div>
       </div>}
 
-      {impacto.afectados.length > 0 && <><h3>Equipos afectados ({impacto.afectados.length})</h3><Afectados quienes={impacto.afectados} empresa={empresa} /></>}
+      {impacto.afectados.length > 0 && <><h3>Equipos afectados ({impacto.afectados.length})</h3><Afectados quienes={impacto.afectados} /></>}
       {impacto.afecta !== 'no' && impacto.sin_confirmar.length > 0 && <details>
         <summary>Equipos sin poder confirmar ({impacto.sin_confirmar.length})</summary>
-        <Afectados quienes={impacto.sin_confirmar} empresa={empresa} />
+        <Afectados quienes={impacto.sin_confirmar} />
       </details>}
 
       {r.estado === 'encontrada' && <>
@@ -73,7 +73,7 @@ function Respuesta({ r, empresa, agotado }: { r: RespuestaCve; empresa: string; 
   )
 }
 
-export function Cve({ empresa, cve }: { empresa: string; cve?: string }) {
+export function Cve({ cve }: { cve?: string }) {
   const [texto, escribir] = useState(cve ?? '')
   const [vuelta, buscarDeNuevo] = useState(0)
   const [estado, fijar] = useState<{ cve?: string; r?: RespuestaCve; error?: string; agotado?: boolean }>({})
@@ -85,7 +85,7 @@ export function Cve({ empresa, cve }: { empresa: string; cve?: string }) {
     let vigente = true
     let reloj: number
     let intentos = 0
-    const consultar = () => pedir<RespuestaCve>(`/empresas/${empresa}/cve/${encodeURIComponent(cve)}`).then(
+    const consultar = () => pedir<RespuestaCve>(`/cve/${encodeURIComponent(cve)}`).then(
       (r) => {
         if (!vigente) return
         const falta = r.estado === 'buscando' || !!r.falta_detalle
@@ -97,13 +97,13 @@ export function Cve({ empresa, cve }: { empresa: string; cve?: string }) {
     )
     consultar()
     return () => { vigente = false; clearTimeout(reloj) }
-  }, [empresa, cve, vuelta])
+  }, [cve, vuelta])
 
   function enviar(e: FormEvent) {
     e.preventDefault()
     const pedido = texto.trim().toUpperCase()
     if (pedido === cve) buscarDeNuevo(vuelta + 1)
-    else location.hash = `#/e/${empresa}/cve/${encodeURIComponent(pedido)}`
+    else location.hash = `#/cve/${encodeURIComponent(pedido)}`
   }
 
   return (
@@ -116,7 +116,7 @@ export function Cve({ empresa, cve }: { empresa: string; cve?: string }) {
       </form>
       {estado.error && <p className="aviso" role="alert">{estado.error} No sé si los afecta.</p>}
       {estado.cve && !estado.r && !estado.error && <p className="suave" role="status">Mirando…</p>}
-      {estado.r && estado.cve === cve && <Respuesta r={estado.r} empresa={empresa} agotado={!!estado.agotado} />}
+      {estado.r && estado.cve === cve && <Respuesta r={estado.r} agotado={!!estado.agotado} />}
     </>
   )
 }

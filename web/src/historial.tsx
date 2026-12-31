@@ -6,7 +6,7 @@ const donde = (lista: string[]) => lista.length === 1 ? lista[0] : equipos(lista
 
 function contar(e: Evento): [Estado, string] {
   const q = donde(e.equipos)
-  const ataques = e.en_ataques ? ` (${e.en_ataques} usadas en ataques)` : ''
+  const ataques = e.en_ataques ? ` (${e.en_ataques} ${e.en_ataques === 1 ? 'usada' : 'usadas'} en ataques)` : ''
   switch (e.tipo) {
     case 'inicio': return ['no_lo_se', `Primera carga: ${equipos(e.equipos.length)}. Desde acá se anota lo que cambia.`]
     case 'corregido': return ['sin_fallas_conocidas', `${e.nombre} actualizado en ${q}: ${fallas(e.fallas)} menos${ataques}.`]
@@ -42,14 +42,14 @@ function Semanas({ datos }: { datos: HistorialDatos['semanas'] }) {
   )
 }
 
-export function Historial({ empresa }: { empresa: string }) {
-  const historial = usar<HistorialDatos>(`/empresas/${empresa}/historial`)
+export function Historial() {
+  const historial = usar<HistorialDatos>(`/historial`)
   return (
     <>
       <h1>Qué cambió</h1>
       <Carga de={historial}>{(h) => <>
         <AvisoFuentes fuentes={h.cobertura} />
-        {!h.eventos.length ? <p className="suave">Todavía no hay equipos cargados. <a href={`#/e/${empresa}/cargar`}>Cargar equipos</a></p> : (
+        {!h.eventos.length ? <p className="suave">Todavía no hay equipos cargados. <a href={`#/cargar`}>Cargar equipos</a></p> : (
           <div className="columnas invertidas">
             <aside><Semanas datos={h.semanas} /></aside>
             <ul className="lineas">

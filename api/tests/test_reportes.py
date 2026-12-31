@@ -3,15 +3,10 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app import consecuencias, lectores, reportes
 from app.db import USUARIOS, fijar_empresa, motor
-from app.main import app
 from sqlalchemy import text
-
-cliente = TestClient(app)
-
 
 def test_frases_segun_el_tipo_y_nunca_como_algo_seguro():
     assert "ejecutar código" in consecuencias.frases(["CWE-416"])[0]
@@ -56,25 +51,20 @@ def test_un_pdf_con_un_recurso_externo_no_lo_incluye(caplog):
 
 
 @pytest.fixture
-def empresa():
-    """Empresa confirmada con un equipo de nombre hostil; se borra al terminar."""
-    r = cliente.post("/empresas", json={"nombre": f"Prueba reportes {uuid.uuid4()}"})
-    eid = r.json()["empresa_id"]
+def empresa(empresa_confirmada, cliente_de):
+    """Empresa confirmada con un equipo de nombre hostil."""
+    eid = str(empresa_confirmada("Prueba reportes"))
     csv = ("identificador;equipo;grupo;sistema;version_sistema;programa;version;origen\n"
            'a;<img src="file:///etc/passwd">;<b>Grupo</b>;windows 11;25H2;'
            "{{ 7*7 }};1.0;\n")
-    cliente.post(f"/empresas/{eid}/carga", content=csv.encode(),
-                 headers={"Content-Type": "text/csv"})
-    yield eid
-    api = motor(USUARIOS, "api")
-    with api.begin() as c:
-        fijar_empresa(c, uuid.UUID(eid))
-        c.execute(text("DELETE FROM empresas"))
-    api.dispose()
+    cliente_de.post(f"/empresas/{eid}/carga", content=csv.encode(),
+                    headers={"Content-Type": "text/csv"})
+    return eid
 
 
 @pytest.mark.parametrize("tipo", list(reportes.TIPOS))
-def test_cada_reporte_se_guarda_y_se_descarga_igual(empresa, tipo):
+def test_cada_reporte_se_guarda_y_se_descarga_igual(empresa, tipo, cliente_de):
+    cliente = cliente_de
     r = cliente.post(f"/empresas/{empresa}/reportes", json={"tipo": tipo})
     assert r.status_code == 201
     ruta = f"/empresas/{empresa}/reportes/{r.json()['reporte_id']}.pdf"
@@ -84,19 +74,12 @@ def test_cada_reporte_se_guarda_y_se_descarga_igual(empresa, tipo):
     assert [x["tipo"] for x in cliente.get(f"/empresas/{empresa}/reportes").json()] == [tipo]
 
 
-def test_otra_empresa_no_descarga_el_reporte(empresa):
-    rid = cliente.post(f"/empresas/{empresa}/reportes",
-                       json={"tipo": "direccion"}).json()["reporte_id"]
-    otra = cliente.post("/empresas", json={"nombre": f"Otra {uuid.uuid4()}"}).json()["empresa_id"]
-    try:
-        assert cliente.get(f"/empresas/{otra}/reportes/{rid}.pdf").status_code == 404
-        assert cliente.get(f"/empresas/{otra}/reportes").json() == []
-    finally:
-        api = motor(USUARIOS, "api")
-        with api.begin() as c:
-            fijar_empresa(c, uuid.UUID(otra))
-            c.execute(text("DELETE FROM empresas"))
-        api.dispose()
+def test_otra_empresa_no_descarga_el_reporte(empresa, empresa_confirmada, cliente_de):
+    rid = cliente_de.post(f"/empresas/{empresa}/reportes",
+                          json={"tipo": "direccion"}).json()["reporte_id"]
+    otra = str(empresa_confirmada("Otra"))
+    assert cliente_de.get(f"/empresas/{otra}/reportes/{rid}.pdf").status_code == 404
+    assert cliente_de.get(f"/empresas/{otra}/reportes").json() == []
 
 
 def test_lo_que_viene_del_archivo_se_escapa_y_lo_desconocido_va_aparte(empresa):
@@ -111,7 +94,8 @@ def test_lo_que_viene_del_archivo_se_escapa_y_lo_desconocido_va_aparte(empresa):
     assert "Lo que no sabemos" in html and "Programa no reconocido" in html
 
 
-def test_tipo_o_grupo_inexistente(empresa):
+def test_tipo_o_grupo_inexistente(empresa, cliente_de):
+    cliente = cliente_de
     assert cliente.post(f"/empresas/{empresa}/reportes", json={"tipo": "x"}).status_code == 422
     assert cliente.post(f"/empresas/{empresa}/reportes",
                         json={"tipo": "direccion", "grupo_id": str(uuid.uuid4())}).status_code == 404

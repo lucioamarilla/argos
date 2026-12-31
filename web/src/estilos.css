@@ -124,3 +124,10 @@ dd { margin: 0; }
 .pasos { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 32px; padding: 0; list-style: none; counter-reset: paso; }
 .pasos li { border-top: 1px solid var(--borde); counter-increment: paso; }
 .pasos li::before { content: counter(paso); display: block; margin-top: 12px; color: var(--acento); font: 32px 'JetBrains Mono', monospace; }
+
+.acceso { max-width: 360px; margin: 40px auto; display: flex; flex-direction: column; gap: 12px; }
+.acceso label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--suave); }
+.acceso input { font: inherit; color: var(--texto); background: var(--superficie); border: 1px solid var(--borde); padding: 10px; }
+.quien { display: flex; flex-direction: column; text-align: right; font-size: 13px; }
+.quien small, .quien a { color: var(--suave); }
+button.enlace { background: none; border: 0; padding: 0; color: var(--acento); font: inherit; text-decoration: underline; cursor: pointer; }

@@ -41,6 +41,8 @@ services:
     environment:
       DB_HOST: postgres
       ARGOS_API_PASSWORD: ${ARGOS_API_PASSWORD}
+      ARGOS_SECRETO: ${ARGOS_SECRETO:-}
+      ARGOS_COOKIE_SEGURA: ${ARGOS_COOKIE_SEGURA:-}
     ports:
       - "127.0.0.1:${ARGOS_API_PORT:-8000}:8000"
     depends_on:

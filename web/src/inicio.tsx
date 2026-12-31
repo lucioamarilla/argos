@@ -10,11 +10,11 @@ function titular(r: ResumenEmpresa) {
   return 'Sin fallas conocidas en los programas evaluados.'
 }
 
-export function Inicio({ empresa }: { empresa: string }) {
-  const resumen = usar<ResumenEmpresa>(`/empresas/${empresa}/resumen`)
+export function Inicio() {
+  const resumen = usar<ResumenEmpresa>(`/resumen`)
   return (
     <Carga de={resumen}>{(r) => r.equipos_total === 0 ? (
-      <PrimerUso empresa={empresa} />
+      <PrimerUso />
     ) : (
       <div className="columnas">
         <section>
@@ -31,7 +31,7 @@ export function Inicio({ empresa }: { empresa: string }) {
                     <span className="numero">{a.equipos.length}<small>{a.equipos.length === 1 ? 'equipo' : 'equipos'}</small></span>
                   </summary>
                   <p className="chips">{a.equipos.map((q) =>
-                    <a key={q.equipo_id} href={`#/e/${empresa}/pc/${q.equipo_id}`}>{q.nombre}</a>)}</p>
+                    <a key={q.equipo_id} href={`#/pc/${q.equipo_id}`}>{q.nombre}</a>)}</p>
                 </details>
               </li>
             ))}
@@ -42,7 +42,7 @@ export function Inicio({ empresa }: { empresa: string }) {
           <ul className="lineas">
             {r.grupos.map((g) => (
               <li key={g.grupo_id}>
-                <a className="grupo-corto" href={`#/e/${empresa}/grupos/${g.grupo_id}`}>
+                <a className="grupo-corto" href={`#/grupos/${g.grupo_id}`}>
                   <span>{g.nombre}</span><span className="mono suave">{equipos(g.equipos_total)}</span>
                 </a>
                 <Barra por={g.por_estado} total={g.equipos_total} />

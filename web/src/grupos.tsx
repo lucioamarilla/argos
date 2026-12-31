@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { ESTADOS, usar, type ResumenEmpresa, type ResumenGrupo } from './api'
 import { AvisoFuentes, Barra, Carga, Leyenda, Ojo, equipos, resumir } from './comunes'
 
-export function Grupos({ empresa }: { empresa: string }) {
-  const resumen = usar<ResumenEmpresa>(`/empresas/${empresa}/resumen`)
+export function Grupos() {
+  const resumen = usar<ResumenEmpresa>(`/resumen`)
   const [busqueda, buscar] = useState('')
   return (
     <>
@@ -18,7 +18,7 @@ export function Grupos({ empresa }: { empresa: string }) {
         <ul className="lineas">
           {r.grupos.filter((g) => g.nombre.toLowerCase().includes(busqueda.toLowerCase())).map((g) => (
             <li key={g.grupo_id}>
-              <a className="fila-grupo" href={`#/e/${empresa}/grupos/${g.grupo_id}`}>
+              <a className="fila-grupo" href={`#/grupos/${g.grupo_id}`}>
                 <span><strong>{g.nombre}</strong><small className="mono">{equipos(g.equipos_total)}</small></span>
                 <Barra por={g.por_estado} total={g.equipos_total} />
                 <span className="cuentas">{ESTADOS.map((e) =>
@@ -38,17 +38,17 @@ const COLUMNAS: [string, string][] = [
   ['reader', 'Acrobat'], ['otro', 'Otros'],
 ]
 
-export function Grupo({ empresa, grupo }: { empresa: string; grupo: string }) {
-  const resumen = usar<ResumenGrupo>(`/empresas/${empresa}/grupos/${grupo}`)
+export function Grupo({ grupo }: { grupo: string }) {
+  const resumen = usar<ResumenGrupo>(`/grupos/${grupo}`)
   const [vista, ver] = useState<'equipo' | 'programa'>('equipo')
-  const pc = (id: string) => `#/e/${empresa}/pc/${id}`
+  const pc = (id: string) => `#/pc/${id}`
   return (
     <>
-      <p className="migas"><a href={`#/e/${empresa}/grupos`}>grupos</a> / {resumen.datos?.nombre}</p>
+      <p className="migas"><a href={`#/grupos`}>grupos</a> / {resumen.datos?.nombre}</p>
       <Carga de={resumen}>{(r) => <>
         <div className="cabecera">
           <h1>{r.nombre}</h1>
-          <a className="boton" href={`#/e/${empresa}/reportes/${grupo}`}>Reporte del grupo</a>
+          <a className="boton" href={`#/reportes/${grupo}`}>Reporte del grupo</a>
         </div>
         <p className="suave">{resumir(r.por_estado)}
           {r.sin_soporte > 0 && ` · ${r.sin_soporte} con sistema sin soporte`}</p>

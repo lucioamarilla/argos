@@ -1,7 +1,7 @@
 import { Logo } from './comunes'
 
-export function PrimerUso({ empresa }: { empresa: string }) {
-  const cargar = `#/e/${empresa}/cargar`
+export function PrimerUso() {
+  const cargar = '#/cargar'
   return (
     <>
       <Logo tamano={88} />

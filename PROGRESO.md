@@ -2,7 +2,7 @@
 
 ## Estado
 **Fase 2 en curso. El usuario pidió (31/12/2026) seguir hasta el final sin frenar entre etapas.**
-Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 a 9 hechas.
+Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 a 10 hechas.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
@@ -98,6 +98,18 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Comprobado cargando dos veces una empresa de prueba con actualizaciones, un programa quitado y uno
   que volvió a una versión vieja.
 
+## Etapa 10: login y usuarios
+- Argon2id (`argon2-cffi`) y sesiones de Starlette firmadas (`itsdangerous`): cookie HttpOnly,
+  SameSite=Strict, 12 h. CSRF por comprobante en cabecera. 5 fallos por correo frenan 15 minutos
+  (en memoria). Salir, desactivar o cambiar la clave invalida las sesiones abiertas.
+- Roles: administrador (carga, usuarios, actualizar fuentes) y lectura (mira y genera reportes).
+- La API ya no lleva la empresa en la dirección: `/resumen`, `/equipos/{id}`, etc. Sale de la sesión.
+- Una cuenta pertenece a una sola empresa y el correo es único en todo Argos.
+- Primer administrador: `docker compose exec api python -m app.cuentas crear-admin "Empresa" correo "Nombre"`.
+  Los demás se invitan desde "Usuarios", con clave provisoria que se ve una vez (no se manda correo).
+- Ya no se crean empresas desde la interfaz: se crean con ese comando.
+- Tests: ninguna ruta responde sin sesión, y una empresa no ve, baja ni toca nada de otra, PDF incluidos.
+
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).
   En Chrome se ignoran los CVE que solo NVD le adjudica (incluye fallas de ChromeOS).
@@ -113,7 +125,7 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Sin carga a mano de un equipo (el diseño la mostraba): se sube CSV o JSON.
 - Sin router ni librería de componentes; rutas con `#`. Dependencias fuera de la especificación:
   `@vitejs/plugin-react` (compilar JSX) y `@fontsource/*` (fuentes servidas localmente).
-- La API acepta solo `Host` local (no hay login).
+- La API acepta solo `Host` local.
 - Se usan las descargas directas de GitHub: su API sin clave permite 60 pedidos por hora.
 
 ## Pendiente y a resolver

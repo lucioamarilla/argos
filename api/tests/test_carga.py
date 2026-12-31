@@ -2,10 +2,9 @@ import json
 from contextlib import contextmanager
 
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app import carga, main
+from app import carga, empresas, main
 from app.db import CENTRAL, fijar_empresa
 
 CABEZA = "identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario"
@@ -67,7 +66,7 @@ def test_json():
 
 
 @pytest.fixture
-def api(conectar, monkeypatch):
+def api(conectar, monkeypatch, cliente_de):
     usuarios = conectar()
 
     central = conectar(CENTRAL, "sync")
@@ -77,7 +76,7 @@ def api(conectar, monkeypatch):
         yield central if base == CENTRAL else usuarios
 
     monkeypatch.setattr(main, "transaccion", transaccion)
-    return TestClient(main.app), usuarios
+    return cliente_de, usuarios
 
 
 def subir(cliente, empresa, contenido, tipo="text/csv"):
@@ -87,7 +86,7 @@ def subir(cliente, empresa, contenido, tipo="text/csv"):
 
 def test_repetir_un_equipo_lo_actualiza(api):
     cliente, usuarios = api
-    e = cliente.post("/empresas", json={"nombre": "Prueba de carga"}).json()["empresa_id"]
+    e = empresas.crear(usuarios, "Prueba de carga")
     primera = subir(cliente, e, csv(fila(), fila(programa="Programa raro"), fila("b", "PC-B"))).json()
     assert primera["equipos_creados"] == 2
     assert primera["no_reconocidos"] == [{"nombre": "Programa raro", "instalaciones": 1}]
@@ -103,11 +102,10 @@ def test_repetir_un_equipo_lo_actualiza(api):
 
 
 def test_empresas_y_limites(api, monkeypatch):
-    cliente, _ = api
-    nueva = cliente.post("/empresas", json={"nombre": "Prueba de límites"}).json()
-    assert nueva in cliente.get("/empresas").json()
-    assert cliente.post("/empresas", json={"nombre": "prueba de LÍMITES"}).status_code == 409
-    e = nueva["empresa_id"]
+    cliente, usuarios = api
+    e = empresas.crear(usuarios, "Prueba de límites")
+    assert empresas.crear(usuarios, "prueba de LÍMITES") == e
+    assert {"empresa_id": e, "nombre": "Prueba de límites"} in empresas.listar(usuarios)
     assert subir(cliente, e, csv(fila()), "text/plain").status_code == 415
     assert subir(cliente, e, b"nada").status_code == 422
     monkeypatch.setattr(carga, "MAX_BYTES", 10)
@@ -130,8 +128,8 @@ def test_el_listado_no_abre_nada_mas(conectar):
 
 
 def test_revisar_no_guarda(api):
-    cliente, _ = api
-    e = cliente.post("/empresas", json={"nombre": "Prueba de revisión"}).json()["empresa_id"]
+    cliente, usuarios = api
+    e = empresas.crear(usuarios, "Prueba de revisión")
     archivo = csv(fila(programa="Programa raro"), fila(version=""), fila("b", "PC-B", version="x"))
     r = cliente.post(f"/empresas/{e}/carga?revisar=true", content=archivo,
                      headers={"content-type": "text/csv"}).json()
