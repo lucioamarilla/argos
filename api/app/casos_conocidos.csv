@@ -1,0 +1,68 @@
+caso;programa;version;sistema;version_sistema;origen;cve;esperado;enlace;nota
+1;Google Chrome;124.0.6367.200;windows;11;;CVE-2024-4671;afecta;https://chromereleases.googleblog.com/2024/05/stable-channel-update-for-desktop_9.html;un número antes
+2;Google Chrome;124.0.6367.201;windows;11;;CVE-2024-4671;no_afecta;https://chromereleases.googleblog.com/2024/05/stable-channel-update-for-desktop_9.html;en el límite
+3;Google Chrome;124.0.6367.155-1;ubuntu;24.04;fabricante;CVE-2024-4671;afecta;https://chromereleases.googleblog.com/2024/05/stable-channel-update-for-desktop_9.html;Linux con revisión
+4;Google Chrome;128.0.6613.83;windows;11;;CVE-2024-7971;afecta;https://chromereleases.googleblog.com/2024/08/stable-channel-update-for-desktop_21.html;
+5;Google Chrome;128.0.6613.84;windows;11;;CVE-2024-7971;no_afecta;https://chromereleases.googleblog.com/2024/08/stable-channel-update-for-desktop_21.html;
+6;Google Chrome;138.0.7204.50;windows;11;;CVE-2025-6554;afecta;https://chromereleases.googleblog.com/2025/06/stable-channel-update-for-desktop_30.html;
+7;Google Chrome;138.0.7204.96;windows;11;;CVE-2025-6554;no_afecta;https://chromereleases.googleblog.com/2025/06/stable-channel-update-for-desktop_30.html;
+8;Google Chrome;134.0.6998.176;windows;11;;CVE-2025-2783;afecta;https://chromereleases.googleblog.com/2025/03/stable-channel-update-for-desktop_25.html;
+9;Google Chrome;134.0.6998.177;windows;11;;CVE-2025-2783;no_afecta;https://chromereleases.googleblog.com/2025/03/stable-channel-update-for-desktop_25.html;
+10;Microsoft Edge;124.0.2478.80;windows;11;;CVE-2024-4671;afecta;https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security;
+11;Microsoft Edge;124.0.2478.97;windows;11;;CVE-2024-4671;no_afecta;https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security;
+12;Microsoft Edge;127.0.2651.105;windows;11;;CVE-2024-7971;afecta;https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security;
+13;Microsoft Edge;138.0.3351.55;windows;11;;CVE-2025-6554;afecta;https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security;
+14;Microsoft Edge;138.0.3351.65;windows;11;;CVE-2025-6554;no_afecta;https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security;
+15;Mozilla Firefox;131.0;windows;11;;CVE-2024-9680;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-51/;
+16;Mozilla Firefox;131.0.2;windows;11;;CVE-2024-9680;no_afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-51/;
+17;Mozilla Firefox ESR;128.3.0;windows;11;;CVE-2024-9680;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-51/;rama ESR 128
+18;Mozilla Firefox ESR;128.3.1;windows;11;;CVE-2024-9680;no_afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-51/;
+19;Mozilla Firefox;115.16.0esr;windows;11;;CVE-2024-9680;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-51/;ESR dicho en la versión
+20;Mozilla Firefox ESR;115.16.1;windows;11;;CVE-2024-9680;no_afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-51/;
+21;Mozilla Firefox ESR;115.9.0;windows;11;;CVE-2024-29944;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-16/;
+22;Mozilla Firefox ESR;115.9.1;windows;11;;CVE-2024-29944;no_afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-16/;
+23;Mozilla Firefox;136.0.3;windows;11;;CVE-2025-2857;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2025-19/;
+24;Mozilla Firefox;136.0.4;windows;11;;CVE-2025-2857;no_afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2025-19/;
+25;7-Zip;24.08;windows;11;;CVE-2025-0411;afecta;https://www.zerodayinitiative.com/advisories/ZDI-25-045/;
+26;7-Zip;24.09;windows;11;;CVE-2025-0411;no_afecta;https://www.zerodayinitiative.com/advisories/ZDI-25-045/;
+27;7-Zip;9.20;windows;11;;CVE-2025-0411;afecta;https://www.zerodayinitiative.com/advisories/ZDI-25-045/;9.20 es menor que 24.09
+28;7-Zip;24.06;windows;11;;CVE-2024-11477;afecta;https://www.zerodayinitiative.com/advisories/ZDI-24-1532/;
+29;7-Zip;24.07;windows;11;;CVE-2024-11477;no_afecta;https://www.zerodayinitiative.com/advisories/ZDI-24-1532/;
+30;7-Zip;24.09;windows;11;;CVE-2025-11001;afecta;https://www.7-zip.org/history.txt;
+31;7-Zip;25.00;windows;11;;CVE-2025-11001;no_afecta;https://www.7-zip.org/history.txt;
+32;7-Zip;26.01;windows;11;;CVE-2026-14266;afecta;https://www.7-zip.org/history.txt;
+33;7-Zip;26.02;windows;11;;CVE-2026-14266;no_afecta;https://www.7-zip.org/history.txt;
+34;Adobe Acrobat Reader;23.003.20284;windows;11;;CVE-2023-26369;afecta;https://cert.europa.eu/publications/security-advisories/2023-065/;rama continua
+35;Adobe Acrobat Reader;20.005.30514;windows;11;;CVE-2023-26369;afecta;https://cert.europa.eu/publications/security-advisories/2023-065/;rama clásica
+36;Adobe Acrobat Reader;24.003.20112;windows;11;;CVE-2023-26369;no_afecta;https://cert.europa.eu/publications/security-advisories/2023-065/;posterior a la corrección
+37;Adobe Acrobat Reader;24.003.20054;windows;11;;CVE-2024-41869;afecta;https://cert.europa.eu/publications/security-advisories/2024-095/;
+38;Adobe Acrobat Reader;24.003.20112;windows;11;;CVE-2024-41869;no_afecta;https://cert.europa.eu/publications/security-advisories/2024-095/;
+39;Adobe Acrobat Reader;20.005.30655;windows;11;;CVE-2024-41869;afecta;https://cert.europa.eu/publications/security-advisories/2024-095/;
+40;Adobe Acrobat Reader;20.005.30680;windows;11;;CVE-2024-41869;no_afecta;https://www.tenable.com/plugins/nessus/207071;clásica corregida
+41;firefox-esr;128.3.0esr-1~deb12u1;debian;12;distro;CVE-2024-9680;afecta;https://security-tracker.debian.org/tracker/CVE-2024-9680;
+42;firefox-esr;128.3.1esr-1~deb12u1;debian;12;distro;CVE-2024-9680;no_afecta;https://security-tracker.debian.org/tracker/CVE-2024-9680;
+43;7zip;22.01+dfsg-8;debian;12;distro;CVE-2025-0411;no_afecta;https://security-tracker.debian.org/tracker/CVE-2025-0411;solo afecta en Windows
+44;7zip;22.01+dfsg-8;debian;12;distro;CVE-2024-11477;no_afecta;https://security-tracker.debian.org/tracker/CVE-2024-11477;Debian: no afecta aunque sea menor que 24.07
+45;7zip;22.01+dfsg-8+deb12u1;debian;12;distro;CVE-2025-11001;afecta;https://security-tracker.debian.org/tracker/CVE-2025-11001;
+46;7zip;22.01+really25.01+dfsg-0+deb12u1;debian;12;distro;CVE-2025-11001;no_afecta;https://security-tracker.debian.org/tracker/CVE-2025-11001;
+47;7zip;22.01+dfsg-8;debian;12;distro;CVE-2023-52168;afecta;https://security-tracker.debian.org/tracker/CVE-2023-52168;
+48;7zip;22.01+dfsg-8+deb12u1;debian;12;distro;CVE-2023-52168;no_afecta;https://security-tracker.debian.org/tracker/CVE-2023-52168;parche sin cambiar la versión original
+49;p7zip-full;16.02+dfsg-8;debian;12;distro;CVE-2023-40481;afecta;https://security-tracker.debian.org/tracker/CVE-2023-40481;
+50;7zip;23.01+dfsg-11;ubuntu;24.04;distro;CVE-2023-52168;afecta;https://ubuntu.com/security/notices/USN-7438-1;
+51;7zip;23.01+dfsg-11ubuntu0.1~esm1;ubuntu;24.04;distro;CVE-2023-52168;no_afecta;https://ubuntu.com/security/notices/USN-7438-1;corrección de Ubuntu Pro
+52;7zip;21.07+dfsg-4;ubuntu;22.04;distro;CVE-2023-52168;afecta;https://ubuntu.com/security/notices/USN-7438-1;
+53;7zip;21.07+dfsg-4ubuntu0.1~esm1;ubuntu;22.04;distro;CVE-2023-52168;no_afecta;https://ubuntu.com/security/notices/USN-7438-1;
+54;Google Chrome;124.0.6367.200;windows;11;;;alerta;https://chromereleases.googleblog.com/2024/05/stable-channel-update-for-desktop_9.html;está en KEV
+55;Adobe Acrobat Reader;23.003.20284;windows;11;;;alerta;https://cert.europa.eu/publications/security-advisories/2023-065/;está en KEV
+56;Google Chrome;160.0.8195.45;windows;11;;;sin_fallas_conocidas;https://versionhistory.googleapis.com/v1/chrome/platforms/win/channels/stable/versions;versión actual
+57;Microsoft Edge;159.0.4402.78;windows;11;;;sin_fallas_conocidas;https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnotes-security;versión actual
+58;Mozilla Firefox;162.0.2;windows;11;;;sin_fallas_conocidas;https://product-details.mozilla.org/1.0/firefox_versions.json;versión actual
+59;Mozilla Firefox ESR;153.9.0esr;windows;11;;;sin_fallas_conocidas;https://product-details.mozilla.org/1.0/firefox_versions.json;ESR actual
+60;7-Zip;26.07;windows;11;;;sin_fallas_conocidas;https://www.7-zip.org/history.txt;versión actual
+61;Google Chrome;;windows;11;;;no_lo_se;;sin versión
+62;Google Chrome;124;windows;11;;;no_lo_se;;versión incompleta
+63;7-Zip;veinticuatro;windows;11;;;no_lo_se;;versión ilegible
+64;Notepad++;8.6;windows;11;;;no_lo_se;;programa no reconocido
+65;Mozilla Firefox;131.0;ubuntu;24.04;;;no_lo_se;;sin origen de instalación
+66;Adobe Acrobat Reader;24.003.20112;ubuntu;24.04;fabricante;;no_lo_se;;Reader fuera de Windows
+67;7zip;19.00;debian;10;distro;;no_lo_se;;distribución sin datos

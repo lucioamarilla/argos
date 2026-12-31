@@ -1,0 +1,75 @@
+"""Lectura y comparación de versiones. Nunca se comparan como texto.
+
+Si una versión no se puede leer, el resultado es None ("no lo sé").
+"""
+import re
+
+LARGO_MAXIMO = 100
+
+_NUMERICA = re.compile(r"\d{1,10}(\.\d{1,10}){0,4}")
+_PARENTESIS = re.compile(r"\s*\((x64|x86|arm64|64-bit|32-bit)[^)]*\)\s*$", re.I)
+
+
+def numerica(texto: str | None, segmentos_minimos: int = 1) -> tuple[int, ...] | None:
+    """'124.0.6367.201' -> (124, 0, 6367, 201, 0). None si no es una versión completa."""
+    if not texto or len(texto) > LARGO_MAXIMO:
+        return None
+    limpio = _PARENTESIS.sub("", texto.strip())
+    if not _NUMERICA.fullmatch(limpio):
+        return None
+    partes = [int(p) for p in limpio.split(".")]
+    if len(partes) < segmentos_minimos:
+        return None
+    return tuple(partes + [0] * (5 - len(partes)))
+
+
+# Orden de dpkg: https://www.debian.org/doc/debian-policy/ch-controlfields.html#version
+_DPKG = re.compile(r"(?:(\d{1,9}):)?(\d[A-Za-z0-9.+~:-]*?)(?:-([A-Za-z0-9+.~]+))?")
+
+
+def partes_dpkg(texto: str | None) -> tuple[int, str, str] | None:
+    if not texto or len(texto) > LARGO_MAXIMO:
+        return None
+    m = _DPKG.fullmatch(texto.strip())
+    if not m:
+        return None
+    return int(m[1] or 0), m[2], m[3] or "0"
+
+
+def _orden(c: str) -> int:
+    if c == "~":
+        return -1
+    if not c or c.isdigit():
+        return 0
+    return ord(c) if c.isalpha() else ord(c) + 256
+
+
+def _comparar_tramo(a: str, b: str) -> int:
+    i = j = 0
+    while i < len(a) or j < len(b):
+        while (i < len(a) and not a[i].isdigit()) or (j < len(b) and not b[j].isdigit()):
+            x = _orden(a[i]) if i < len(a) else 0
+            y = _orden(b[j]) if j < len(b) else 0
+            if x != y:
+                return -1 if x < y else 1
+            i += 1
+            j += 1
+        ini_a, ini_b = i, j
+        while i < len(a) and a[i].isdigit():
+            i += 1
+        while j < len(b) and b[j].isdigit():
+            j += 1
+        x, y = int(a[ini_a:i] or 0), int(b[ini_b:j] or 0)
+        if x != y:
+            return -1 if x < y else 1
+    return 0
+
+
+def comparar_dpkg(a: str, b: str) -> int | None:
+    """-1, 0 o 1. None si alguna no es una versión de paquete válida."""
+    x, y = partes_dpkg(a), partes_dpkg(b)
+    if x is None or y is None:
+        return None
+    if x[0] != y[0]:
+        return -1 if x[0] < y[0] else 1
+    return _comparar_tramo(x[1], y[1]) or _comparar_tramo(x[2], y[2])

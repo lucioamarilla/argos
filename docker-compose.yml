@@ -50,6 +50,19 @@ services:
       interval: 5s
       retries: 12
 
+  sincronizar:
+    <<: *api
+    command: python -m app.sync
+    environment:
+      DB_HOST: postgres
+      ARGOS_SYNC_PASSWORD: ${ARGOS_SYNC_PASSWORD}
+    volumes:
+      - datos_sync:/datos
+    restart: unless-stopped
+    depends_on:
+      migrar:
+        condition: service_completed_successfully
+
   pruebas:
     build:
       context: ./api
@@ -67,3 +80,4 @@ services:
 
 volumes:
   datos_postgres:
+  datos_sync:

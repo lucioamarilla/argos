@@ -1,0 +1,321 @@
+"""Motor de estados. Funciones puras: reciben las reglas ya leídas de la base.
+
+Cada regla dice algo sobre un CVE y da True (afecta), False (no afecta) o None
+(no se puede saber). Basta un True para que afecte. Sin ningún True, un False
+alcanza para descartarlo. Si solo hay None, es "no lo sé".
+"""
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
+
+from app import versiones
+from app.catalogo import Reconocido, reconocer
+
+ALERTA = "alerta"
+DESACTUALIZADO = "desactualizado"
+NO_SE = "no_lo_se"
+SIN_FALLAS = "sin_fallas_conocidas"
+_PEOR_PRIMERO = [ALERTA, DESACTUALIZADO, NO_SE, SIN_FALLAS]
+
+VIGENCIA_FUENTE = timedelta(hours=72)
+
+# Fuentes que tienen que estar al día para poder decir "sin fallas conocidas".
+FUENTES_FABRICANTE = {
+    "chrome": ("cvelist",),
+    "edge": ("msrc",),
+    "firefox": ("mozilla",),
+    "7zip": ("cvelist", "nvd"),
+    "reader": ("cvelist", "nvd"),
+}
+# Segmentos mínimos: "124" no alcanza para saber qué compilación de Chrome es.
+_SEGMENTOS = {"chrome": 4, "edge": 4, "reader": 3}
+_DISTROS = {
+    ("ubuntu", "20.04"), ("ubuntu", "22.04"), ("ubuntu", "24.04"), ("ubuntu", "26.04"),
+    ("debian", "11"), ("debian", "12"), ("debian", "13"),
+}
+
+
+@dataclass(frozen=True)
+class Regla:
+    cve: str
+    fuente: str
+    tipo: str                    # rango, exacta, corregida, sin_corregir, no_afecta, sin_dato
+    producto: str
+    paquete: str | None = None   # paquete de distro; en Firefox release/esr; en Reader la rama
+    ecosistema: str | None = None  # "debian:12"; None = versión del fabricante
+    desde: str | None = None
+    hasta: str | None = None
+    hasta_incluye: bool = False
+    publicada: str | None = None
+
+
+@dataclass(frozen=True)
+class Programa:
+    nombre: str
+    version: str | None
+    origen: str | None = None    # fabricante, distro, snap, flatpak
+    sistema: str | None = None   # windows, ubuntu, debian
+    version_sistema: str | None = None
+
+
+@dataclass
+class Falla:
+    cve: str
+    corrige: str | None
+    fuente: str
+    publicada: str | None
+    en_kev: bool = False
+    epss: float | None = None
+
+
+@dataclass
+class Resultado:
+    estado: str
+    producto: str | None = None
+    version: str | None = None
+    fallas: list[Falla] = field(default_factory=list)
+    inciertas: list[str] = field(default_factory=list)
+    motivos: list[str] = field(default_factory=list)
+    fuentes: dict[str, datetime | None] = field(default_factory=dict)
+
+
+@dataclass
+class Datos:
+    """Lo que se leyó de la base central para un lote de programas."""
+    reglas: list[Regla]
+    fuentes: dict[str, datetime | None]        # fuente -> último éxito
+    kev: set[str] = field(default_factory=set)
+    epss: dict[str, float] = field(default_factory=dict)
+
+    def __post_init__(self):
+        self.por_producto: dict[tuple, list[Regla]] = defaultdict(list)
+        for r in self.reglas:
+            self.por_producto[(r.producto, r.ecosistema)].append(r)
+
+
+def peor(estados) -> str:
+    estados = set(estados)
+    return next((e for e in _PEOR_PRIMERO if e in estados), NO_SE)
+
+
+def ecosistema_de(programa: Programa, que: Reconocido) -> tuple[str | None, str | None]:
+    """(ecosistema, motivo). Ecosistema None sin motivo = versión del fabricante."""
+    sistema = (programa.sistema or "").lower()
+    origen = (programa.origen or "").lower()
+    if sistema == "windows":
+        return None, None
+    if sistema not in ("ubuntu", "debian"):
+        return None, "No se sabe en qué sistema está instalado"
+    if que.producto == "reader":
+        return None, "Adobe Acrobat Reader solo se evalúa en Windows"
+    if origen in ("fabricante", "snap", "flatpak"):
+        return None, None
+    if origen != "distro":
+        return None, "No se sabe cómo se instaló (distribución o fabricante)"
+    version = (programa.version_sistema or "").strip()
+    version = version.split(".")[0] if sistema == "debian" else version[:5]
+    if (sistema, version) not in _DISTROS:
+        return None, f"No hay datos de avisos para {sistema} {programa.version_sistema or '(sin versión)'}"
+    if que.paquete is None:
+        return None, "No se reconoce el paquete de la distribución"
+    if sistema == "ubuntu" and que.paquete == "firefox" and "snap" in (programa.version or ""):
+        return None, "Es el paquete puente a snap: falta la versión del snap"
+    return f"{sistema}:{version}", None
+
+
+def _en_rango(v, r: Regla) -> bool | None:
+    desde = versiones.numerica(r.desde) if r.desde else None
+    hasta = versiones.numerica(r.hasta) if r.hasta else None
+    if (r.desde and desde is None) or (r.hasta and hasta is None):
+        return None
+    if desde and v < desde:
+        return False
+    if hasta and (v > hasta or (v == hasta and not r.hasta_incluye)):
+        return False
+    return True
+
+
+def _rama_reader(v) -> str:
+    # Las ramas clásicas usan compilaciones 30000+ (20.005.30514); la continua, 2xxxx.
+    return "classic" if v[2] >= 30000 else "continuous"
+
+
+def _por_ramas(v, reglas: list[Regla]) -> bool | None:
+    """Varias versiones corregidas, una por rama (Chrome estable extendida, Edge)."""
+    fijas = [versiones.numerica(r.hasta) for r in reglas]
+    if not fijas or any(f is None for f in fijas):
+        return None
+    misma = [f for f in fijas if f[0] == v[0]]
+    if misma:
+        return v < max(misma)
+    return v < max(fijas)
+
+
+def _firefox(v, esr: bool, reglas: list[Regla], fin_esr: dict[int, str]) -> bool | None:
+    de_esr = [(versiones.numerica(r.hasta), r) for r in reglas if r.paquete == "esr"]
+    normales = [(versiones.numerica(r.hasta), r) for r in reglas if r.paquete == "release"]
+    if any(f is None for f, _ in de_esr + normales):
+        return None
+    if not esr:
+        if normales:
+            return v < max(f for f, _ in normales)
+        # Solo se corrigió en ESR: una versión más nueva que esas ramas no la tiene.
+        return False if de_esr and v[0] > max(f[0] for f, _ in de_esr) else None
+    misma = [f for f, _ in de_esr if f[0] == v[0]]
+    if misma:
+        return v < max(misma)
+    todas = de_esr + normales
+    if all(f[0] < v[0] for f, _ in todas):
+        return False
+    # No hay corrección para esta rama. Si seguía con soporte, no le afectaba;
+    # si ya no tenía soporte, Mozilla no lo dice.
+    anuncio = min((r.publicada for _, r in todas if r.publicada), default=None)
+    fin = fin_esr.get(v[0])
+    return False if anuncio and fin and anuncio <= fin else None
+
+
+def _regla_fabricante(v, r: Regla, producto: str) -> bool | None:
+    if producto == "reader" and r.paquete and r.paquete != _rama_reader(v):
+        return False
+    if r.tipo == "no_afecta":
+        return False
+    if r.tipo == "rango":
+        hasta = versiones.numerica(r.hasta) if r.hasta else None
+        # Un tope de una rama de Reader no dice nada sobre la otra.
+        if producto == "reader" and not r.paquete and hasta and _rama_reader(hasta) != _rama_reader(v):
+            return None
+        return _en_rango(v, r)
+    if r.tipo == "exacta":
+        x = versiones.numerica(r.desde)
+        return True if x is not None and v == x else None
+    return None
+
+
+def _regla_distro(version: str, r: Regla) -> bool | None:
+    if r.tipo == "sin_corregir":
+        return True
+    if r.tipo == "no_afecta":
+        return False
+    if r.tipo == "corregida":
+        c = versiones.comparar_dpkg(version, r.hasta)
+        return None if c is None else c < 0
+    return None
+
+
+def _fines_esr(reglas: list[Regla]) -> dict[int, str]:
+    """Hasta cuándo se publicaron avisos para cada rama ESR.
+
+    Una rama con avisos en los últimos 90 días se considera con soporte.
+    """
+    ultimo: dict[int, str] = {}
+    for r in reglas:
+        if r.paquete == "esr" and r.publicada and (f := versiones.numerica(r.hasta)):
+            ultimo[f[0]] = max(ultimo.get(f[0], ""), r.publicada)
+    if not ultimo:
+        return {}
+    corte = (date.fromisoformat(max(ultimo.values())) - timedelta(days=90)).isoformat()
+    return {rama: "9999-12-31" if fin >= corte else fin for rama, fin in ultimo.items()}
+
+
+def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> Resultado:
+    ahora = ahora or datetime.now(timezone.utc)
+    que = reconocer(programa.nombre)
+    if que is None:
+        return Resultado(NO_SE, motivos=["Programa no reconocido"], version=programa.version)
+    res = Resultado(NO_SE, producto=que.producto, version=programa.version)
+
+    ecosistema, motivo = ecosistema_de(programa, que)
+    if motivo:
+        res.motivos.append(motivo)
+        return res
+    if not (programa.version or "").strip():
+        res.motivos.append("Falta la versión instalada")
+        return res
+
+    reglas = datos.por_producto.get((que.producto, ecosistema), [])
+    esr = que.esr
+    if ecosistema:
+        necesarias = (ecosistema.split(":")[0],)
+        reglas = [r for r in reglas if r.paquete == que.paquete]
+        version = programa.version.strip()
+        if versiones.partes_dpkg(version) is None:
+            res.motivos.append(f"No se puede leer la versión '{version[:40]}'")
+            return res
+        v = None
+    else:
+        necesarias = FUENTES_FABRICANTE[que.producto]
+        texto = programa.version.strip()
+        if (programa.sistema or "").lower() != "windows":
+            texto = texto.split("-")[0]   # revisión del empaquetado: 138.0.7204.96-1
+        if que.producto == "firefox" and texto.lower().endswith("esr"):
+            texto, esr = texto[:-3], True
+        v = versiones.numerica(texto, _SEGMENTOS.get(que.producto, 1))
+        if v is None:
+            res.motivos.append(f"No se puede leer la versión '{programa.version[:40]}'")
+            return res
+
+    res.fuentes = {f: datos.fuentes.get(f) for f in necesarias}
+    viejas = [f for f, t in res.fuentes.items() if t is None or ahora - t > VIGENCIA_FUENTE]
+
+    fines = _fines_esr(reglas) if que.producto == "firefox" else {}
+    por_cve: dict[str, list[Regla]] = defaultdict(list)
+    for r in reglas:
+        por_cve[r.cve].append(r)
+
+    for cve, propias in por_cve.items():
+        # NVD le adjudica a Chrome fallas de ChromeOS. Para Chrome solo completa lo que
+        # CVE List (publicada por Google) reconoce como de Chrome.
+        if que.producto == "chrome" and all(r.fuente == "nvd" for r in propias):
+            continue
+        if ecosistema:
+            juicios = [(_regla_distro(programa.version.strip(), r), r) for r in propias]
+        elif que.producto == "firefox":
+            juicios = [(_firefox(v, esr, propias, fines), propias[0])]
+        else:
+            fijas = [r for r in propias if r.tipo == "corregida"]
+            juicios = [(_regla_fabricante(v, r, que.producto), r)
+                       for r in propias if r.tipo != "corregida"]
+            if fijas:
+                juicios.append((_por_ramas(v, fijas), fijas[0]))
+        afectan = [r for j, r in juicios if j is True]
+        if afectan:
+            res.fallas.append(Falla(
+                cve, _corrige(v, propias, ecosistema, que.producto, esr), afectan[0].fuente,
+                afectan[0].publicada, cve in datos.kev, datos.epss.get(cve),
+            ))
+        elif not any(j is False for j, _ in juicios):
+            res.inciertas.append(cve)
+
+    res.fallas.sort(key=lambda f: (not f.en_kev, -(f.epss or 0), f.cve))
+    res.inciertas.sort()
+    if viejas:
+        res.motivos.append("Fuente sin actualizar: " + ", ".join(viejas))
+    if res.inciertas:
+        res.motivos.append(f"{len(res.inciertas)} CVE con datos insuficientes para esta versión")
+
+    if res.fallas:
+        res.estado = ALERTA if any(f.en_kev for f in res.fallas) else DESACTUALIZADO
+        t = datos.fuentes.get("kev")
+        if res.estado == DESACTUALIZADO and (t is None or ahora - t > VIGENCIA_FUENTE):
+            res.motivos.append("No se sabe si alguna está en CISA KEV")
+    elif not viejas and not res.inciertas:
+        if not por_cve and not datos.por_producto.get((que.producto, ecosistema)):
+            res.motivos.append("No hay datos cargados para este programa")
+        else:
+            res.estado = SIN_FALLAS
+    return res
+
+
+def _corrige(v, reglas, ecosistema, producto, esr) -> str | None:
+    """Versión que corrige ese CVE en la rama instalada, si la fuente la dice."""
+    if ecosistema:
+        return next((r.hasta for r in reglas if r.tipo == "corregida"), None)
+    if producto == "firefox":
+        reglas = [r for r in reglas if r.paquete == ("esr" if esr else "release")]
+    if producto == "reader":
+        reglas = [r for r in reglas if not r.paquete or r.paquete == _rama_reader(v)]
+    topes = [(versiones.numerica(r.hasta), r.hasta) for r in reglas
+             if r.hasta and not r.hasta_incluye]
+    topes = [(n, t) for n, t in topes if n and n > v]
+    misma = [x for x in topes if x[0][0] == v[0]]
+    return min(misma or topes)[1] if topes else None

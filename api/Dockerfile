@@ -6,6 +6,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini .
 COPY migraciones migraciones
 COPY app app
+RUN mkdir /datos && chown nobody /datos
 
 FROM base AS pruebas
 ENV PYTHONPATH=/srv

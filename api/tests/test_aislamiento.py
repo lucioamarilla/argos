@@ -28,7 +28,7 @@ def crear_empresa(c):
         "INSERT INTO equipos (equipo_id, empresa_id, grupo_id, identificador, nombre) "
         "VALUES (:q, :e, :g, 'id-1', 'PC')",
         "INSERT INTO programas_instalados (empresa_id, equipo_id, nombre_original) VALUES (:e, :q, 'x')",
-        "INSERT INTO cola_busquedas (empresa_id, consulta) VALUES (:e, 'x')",
+        "INSERT INTO cola_busquedas (empresa_id, cve_id) VALUES (:e, 'CVE-2024-0001')",
     ):
         c.execute(text(sql), ids)
     return ids
@@ -143,7 +143,7 @@ def test_sincronizacion_solo_toca_la_cola(dos, conectar):
     s.execute(text("UPDATE cola_busquedas SET estado = 'resuelto', resuelta = now()"))
     for tabla in TABLAS[:-1]:
         assert rechazado(s, f"SELECT * FROM {tabla}") == "42501"
-    assert rechazado(s, "UPDATE cola_busquedas SET consulta = 'z'") == "42501"
+    assert rechazado(s, "UPDATE cola_busquedas SET cve_id = 'CVE-2024-0002'") == "42501"
     assert rechazado(s, "DELETE FROM cola_busquedas") == "42501"
 
 
