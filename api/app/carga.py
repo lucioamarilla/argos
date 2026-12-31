@@ -12,7 +12,9 @@ from datetime import date, timedelta
 
 from sqlalchemy import Connection, text
 
+from app import versiones
 from app.catalogo import reconocer
+from app.soporte import NO_SE, soporte
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_FILAS = 20_000
@@ -214,4 +216,46 @@ def guardar(usuarios: Connection, empresa_id, lectura: Lectura) -> dict:
         "errores": lectura.errores,
         "no_reconocidos": [{"nombre": n, "instalaciones": c}
                            for n, c in no_reconocidos.most_common()],
+    }
+
+
+def _avisos(equipo: Equipo):
+    """Lo que se va a guardar pero va a quedar en "no lo sé". (lo que decía, problema)."""
+    d = equipo.datos
+    sistema = d["sistema"].lower()
+    if soporte(sistema, d["version_sistema"])[0] == NO_SE:
+        yield f"{d['sistema']} {d['version_sistema']}".strip() or "(vacío)", \
+            "No se reconoce el sistema o su versión"
+    if not equipo.programas:
+        yield "(sin programas)", "El equipo no trae programas"
+    for programa, version, origen in equipo.programas:
+        dicho = f"{programa} {version}".strip()
+        if reconocer(programa) is None:
+            yield dicho, "Programa no reconocido"
+        elif not version:
+            yield programa, "Falta la versión"
+        elif versiones.numerica(version.removesuffix("esr")) is None \
+                and versiones.partes_dpkg(version) is None:
+            yield dicho, "No se puede leer la versión"
+        elif sistema in ("ubuntu", "debian") and not origen:
+            yield dicho, "Falta cómo se instaló (distribución o fabricante)"
+
+
+def revisar(usuarios: Connection, lectura: Lectura, maximo: int = 500) -> dict:
+    """Qué pasaría al guardar. No escribe nada."""
+    existentes = set(usuarios.execute(text("SELECT identificador FROM equipos")).scalars())
+    avisos = [{"equipo": e.datos["equipo"], "dicho": dicho, "problema": problema}
+              for e in lectura.equipos for dicho, problema in _avisos(e)]
+    nuevos = sum(e.datos["identificador"] not in existentes for e in lectura.equipos)
+    return {
+        "equipos": len(lectura.equipos),
+        "equipos_nuevos": nuevos,
+        "equipos_actualizados": len(lectura.equipos) - nuevos,
+        "grupos": sorted({e.datos["grupo"] for e in lectura.equipos}),
+        "programas_reconocidos": sum(
+            reconocer(n) is not None for e in lectura.equipos for n, _, _ in e.programas),
+        "avisos": avisos[:maximo],
+        "avisos_total": len(avisos),
+        "errores": lectura.errores[:maximo],
+        "equipos_rechazados": lectura.rechazados,
     }

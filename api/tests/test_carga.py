@@ -125,3 +125,15 @@ def test_el_listado_no_abre_nada_mas(conectar):
     assert c.execute(text("SELECT count(*) FROM grupos")).scalar_one() == 0
     assert c.execute(text("UPDATE empresas SET nombre = 'x'")).rowcount == 0
     assert c.execute(text("DELETE FROM empresas")).rowcount == 0
+
+
+def test_revisar_no_guarda(api):
+    cliente, _ = api
+    e = cliente.post("/empresas", json={"nombre": "Prueba de revisión"}).json()["empresa_id"]
+    archivo = csv(fila(programa="WinRAR"), fila(version=""), fila("b", "PC-B", version="x"))
+    r = cliente.post(f"/empresas/{e}/carga?revisar=true", content=archivo,
+                     headers={"content-type": "text/csv"}).json()
+    assert (r["equipos"], r["equipos_nuevos"], r["avisos_total"]) == (2, 2, 3)
+    assert {a["problema"] for a in r["avisos"]} == {
+        "Programa no reconocido", "Falta la versión", "No se puede leer la versión"}
+    assert cliente.get(f"/empresas/{e}/grupos").json() == []

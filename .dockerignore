@@ -1,0 +1,9 @@
+# Solo entra lo que se compila.
+**
+!api/**
+!web/**
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/node_modules
+web/dist

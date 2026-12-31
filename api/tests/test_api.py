@@ -113,3 +113,20 @@ def test_lo_de_otra_empresa_no_existe(api):
     assert cliente.get(f"/empresas/{e}/equipos/{equipo_ajeno}").status_code == 404
     assert cliente.get(f"/empresas/{uuid.uuid4()}/cve/{CVE}").status_code == 404
     assert cliente.get(f"/empresas/{e}/cve/nada").status_code == 422
+
+
+def test_resumen_de_empresa_y_que_actualizar(api):
+    cliente, usuarios = api
+    e, _, (_, q) = cargar(usuarios, [AL_DIA], [VIEJO])
+    r = cliente.get(f"/empresas/{e}/resumen").json()
+    assert r["por_estado"]["alerta"] == 1 and r["grupos"][0]["equipos_total"] == 2
+    accion = r["acciones"][0]
+    assert (accion["producto"], accion["estado"]) == ("chrome", "alerta")
+    assert [x["equipo_id"] for x in accion["equipos"]] == [str(q)]
+    programa = cliente.get(f"/empresas/{e}/equipos/{q}").json()["programas"][0]
+    assert (programa["actualizar_a"], programa["kev_total"]) == ("120.0.0.10", 1)
+
+
+def test_un_host_ajeno_no_entra(api):
+    cliente, _ = api
+    assert cliente.get("/salud", headers={"host": "malo.example"}).status_code == 400

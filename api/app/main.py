@@ -2,9 +2,12 @@ import logging
 import uuid
 from contextlib import contextmanager
 from functools import cache
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
@@ -15,6 +18,8 @@ from app.lectores import es_cve
 
 app = FastAPI(title="Argos")
 log = logging.getLogger("argos")
+# Sin login: que un nombre ajeno apuntado a 127.0.0.1 no llegue a la API desde el navegador.
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
 
 @cache
@@ -97,20 +102,22 @@ def crear_empresa(nueva: EmpresaNueva):
 _LECTORES = {"text/csv": carga.leer_csv, "application/json": carga.leer_json}
 
 
-def _cargar(empresa_id: uuid.UUID, leer, contenido: bytes) -> dict:
+def _cargar(empresa_id: uuid.UUID, leer, contenido: bytes, solo_revisar: bool) -> dict:
     try:
         lectura = leer(contenido)
     except carga.ArchivoInvalido as error:
         raise HTTPException(422, str(error)) from None
     with de_empresa(empresa_id) as (_, usuarios):
+        if solo_revisar:
+            return carga.revisar(usuarios, lectura)
         return carga.guardar(usuarios, empresa_id, lectura)
 
 
 @app.post("/empresas/{empresa_id}/carga")
-async def cargar(empresa_id: uuid.UUID, pedido: Request):
+async def cargar(empresa_id: uuid.UUID, pedido: Request, revisar: bool = False):
     """El archivo va como cuerpo del pedido, con Content-Type text/csv o application/json.
 
-    Esos tipos además impiden que otra página web lo mande sin permiso del navegador.
+    Con ?revisar=true no guarda nada. Esos tipos además impiden que otra página web lo mande sin permiso del navegador.
     """
     leer = _LECTORES.get(pedido.headers.get("content-type", "").split(";")[0].strip().lower())
     if leer is None:
@@ -120,7 +127,19 @@ async def cargar(empresa_id: uuid.UUID, pedido: Request):
         contenido += parte
         if len(contenido) > carga.MAX_BYTES:
             raise HTTPException(413, "El archivo supera los 5 MB")
-    return await run_in_threadpool(_cargar, empresa_id, leer, bytes(contenido))
+    return await run_in_threadpool(_cargar, empresa_id, leer, bytes(contenido), revisar)
+
+
+@app.get("/fuentes")
+def fuentes():
+    with transaccion(CENTRAL) as central:
+        return consultas.estado_fuentes(central)
+
+
+@app.get("/empresas/{empresa_id}/resumen")
+def resumen(empresa_id: uuid.UUID):
+    with de_empresa(empresa_id) as (central, usuarios):
+        return consultas.resumen_empresa(central, usuarios)
 
 
 @app.get("/empresas/{empresa_id}/programas/{programa_id}")
@@ -159,3 +178,9 @@ def cve(empresa_id: uuid.UUID, cve: str):
     with de_empresa(empresa_id) as (central, usuarios):
         return buscar(central, usuarios, empresa_id, cve) | {
             "impacto": consultas.impacto_cve(central, usuarios, cve)}
+
+
+# La interfaz compilada. Va al final: las rutas de arriba tienen prioridad.
+WEB = Path(__file__).resolve().parent.parent / "web"
+if WEB.is_dir():
+    app.mount("/", StaticFiles(directory=WEB, html=True), name="web")

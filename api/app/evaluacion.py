@@ -289,7 +289,8 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
                        for r in propias if r.tipo != "corregida"]
             if fijas:
                 juicios.append((_por_ramas(v, fijas), fijas[0]))
-        afectan = [r for j, r in juicios if j is True]
+        # Si el fabricante y NVD coinciden, se cita al fabricante.
+        afectan = sorted((r for j, r in juicios if j is True), key=lambda r: r.fuente == "nvd")
         if afectan:
             res.fallas.append(Falla(
                 cve, _corrige(v, propias, ecosistema, que.producto, esr), afectan[0].fuente,

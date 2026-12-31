@@ -3,6 +3,7 @@
 Si una versión no se puede leer, el resultado es None ("no lo sé").
 """
 import re
+from functools import lru_cache
 
 LARGO_MAXIMO = 100
 
@@ -10,6 +11,7 @@ _NUMERICA = re.compile(r"\d{1,10}(\.\d{1,10}){0,4}")
 _PARENTESIS = re.compile(r"\s*\((x64|x86|arm64|64-bit|32-bit)[^)]*\)\s*$", re.I)
 
 
+@lru_cache(maxsize=50_000)
 def numerica(texto: str | None, segmentos_minimos: int = 1) -> tuple[int, ...] | None:
     """'124.0.6367.201' -> (124, 0, 6367, 201, 0). None si no es una versión completa."""
     if not texto or len(texto) > LARGO_MAXIMO:

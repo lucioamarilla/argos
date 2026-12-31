@@ -2,7 +2,8 @@ name: argos
 
 x-api: &api
   build:
-    context: ./api
+    context: .
+    dockerfile: api/Dockerfile
     target: app
   image: argos-api
 
@@ -65,7 +66,8 @@ services:
 
   pruebas:
     build:
-      context: ./api
+      context: .
+      dockerfile: api/Dockerfile
       target: pruebas
     image: argos-pruebas
     profiles: [pruebas]

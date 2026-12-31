@@ -25,6 +25,8 @@ Estado y cómo seguir: `PROGRESO.md`. Hablar en español rioplatense.
 - Levantar: `docker compose up -d --build --wait`
 - Tests: `docker compose run --rm --build pruebas`
 - Solo algunos: `docker compose run --rm --build pruebas pytest -q -p no:cacheprovider tests/test_salud.py`
+- Datos ficticios: `docker compose exec api python -m app.ficticios`.
+- Interfaz (`web/`): se compila con la imagen; en local, `npm run build` dentro de `web/`.
 - Medir el motor: `docker compose exec api python -m app.medir` (requiere datos sincronizados).
 
 ## Tokens y subagentes

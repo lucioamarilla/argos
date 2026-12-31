@@ -33,6 +33,12 @@ def test_estados(version, estado):
     assert evaluar(chrome(version), datos(REGLA), AHORA).estado == estado
 
 
+def test_se_cita_al_fabricante_antes_que_a_nvd():
+    respaldo = Regla(CVE, "nvd", "rango", "chrome", hasta="124.0.6367.201")
+    r = evaluar(chrome("1.0.0.0"), datos(respaldo, REGLA), AHORA)
+    assert r.fallas[0].fuente == "cvelist"
+
+
 def test_en_kev_es_alerta():
     r = evaluar(chrome("1.0.0.0"), datos(REGLA, kev=[CVE]), AHORA)
     assert r.estado == "alerta" and r.fallas[0].corrige == "124.0.6367.201"

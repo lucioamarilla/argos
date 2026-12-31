@@ -1,0 +1,99 @@
+import type { ReactNode } from 'react'
+import { ESTADOS, type Estado, type Fuente, type PorEstado } from './api'
+
+export const NOMBRE: Record<Estado, string> = {
+  alerta: 'Falla usada en ataques',
+  desactualizado: 'Desactualizado',
+  no_lo_se: 'No lo sé',
+  sin_fallas_conocidas: 'Sin fallas conocidas',
+}
+
+const CONTEO: Record<Estado, string> = {
+  alerta: 'con fallas usadas en ataques', desactualizado: 'con programas desactualizados',
+  no_lo_se: 'no lo sé', sin_fallas_conocidas: 'sin fallas conocidas',
+}
+export const resumir = (por: PorEstado) => ESTADOS.map((e) => `${por[e]} ${CONTEO[e]}`).join(' · ')
+export const sistema = (n: string | null) => n ? n[0].toUpperCase() + n.slice(1) : 'sin dato'
+
+/** Sin `conTexto`, el nombre del estado va como etiqueta accesible. */
+export function Ojo({ estado, ancho = 34, conTexto = false }:
+  { estado: Estado; ancho?: number; conTexto?: boolean }) {
+  const contorno = 'M2 20 Q24 2 46 20 Q24 38 2 20 Z'
+  const dibujo = (
+    <svg className={`ojo ${estado}`} width={ancho} height={ancho * 0.875} viewBox="0 -4 48 42"
+      fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+      {...(conTexto ? { 'aria-hidden': true } : { role: 'img', 'aria-label': NOMBRE[estado] })}>
+      {!conTexto && <title>{NOMBRE[estado]}</title>}
+      {estado === 'alerta' && <>
+        <path d={contorno} />
+        <circle cx="24" cy="20" r="8" fill="currentColor" />
+        <circle cx="24" cy="20" r="2.5" fill="var(--fondo)" stroke="none" />
+        <path d="M24 5V-1M12 8L9 3M36 8L39 3" />
+      </>}
+      {estado === 'desactualizado' && <>
+        <path d={contorno} />
+        <path d="M2 20H46" />
+        <path d="M16 20a8 8 0 0 0 16 0z" fill="currentColor" />
+      </>}
+      {estado === 'sin_fallas_conocidas' && <>
+        <path d={contorno} />
+        <circle cx="24" cy="20" r="5.5" />
+      </>}
+      {estado === 'no_lo_se' && <path d="M4 17Q24 33 44 17M13 24l-3 6M24 26v7M35 24l3 6" />}
+    </svg>
+  )
+  return conTexto
+    ? <span className="estado">{dibujo}<span>{NOMBRE[estado]}</span></span>
+    : dibujo
+}
+
+export function Logo({ tamano = 24 }: { tamano?: number }) {
+  const cuadros = ['2,0', '1,1', '3,1', '0,2', '4,2', '0,3', '1,3', '2,3', '3,3', '4,3', '0,4', '4,4']
+  return (
+    <svg width={tamano} height={tamano} viewBox="0 0 49 49" aria-hidden="true">
+      {cuadros.map((c) => {
+        const [x, y] = c.split(',').map(Number)
+        return <rect key={c} x={x * 10} y={y * 10} width="9" height="9" rx="1.5"
+          fill={c === '2,0' ? 'var(--acento)' : 'var(--texto)'} />
+      })}
+    </svg>
+  )
+}
+
+export function Barra({ por, total }: { por: PorEstado; total: number }) {
+  const texto = resumir(por)
+  return (
+    <div className="barra" role="img" aria-label={texto} title={texto}>
+      {ESTADOS.filter((e) => por[e] > 0).map((e) =>
+        <span key={e} className={`fondo-${e}`} style={{ flexGrow: por[e] / (total || 1) }} />)}
+    </div>
+  )
+}
+
+export function Leyenda() {
+  return <div className="leyenda">{ESTADOS.map((e) => <Ojo key={e} estado={e} ancho={28} conTexto />)}</div>
+}
+
+const HORAS_VIGENCIA = 72
+export function AvisoFuentes({ fuentes }: { fuentes: Fuente[] }) {
+  const viejas = fuentes.filter((f) => !f.ultimo_exito ||
+    Date.now() - Date.parse(f.ultimo_exito) > HORAS_VIGENCIA * 3600e3)
+  if (fuentes.length && !viejas.length) return null
+  return (
+    <p className="aviso">
+      {viejas.length ? `Sin actualizar: ${viejas.map((f) => f.nombre).join(', ')}. ` : 'Todavía no hay datos de ninguna fuente. '}
+      Las respuestas pueden estar incompletas. <a href="#/fuentes">Ver fuentes</a>
+    </p>
+  )
+}
+
+export function Carga<T>({ de, children }:
+  { de: { datos?: T; error?: string }; children: (datos: T) => ReactNode }) {
+  if (de.error) return <p className="aviso" role="alert">{de.error} No sé cómo están tus equipos.</p>
+  if (!de.datos) return <p className="suave" role="status">Mirando…</p>
+  return <>{children(de.datos)}</>
+}
+
+export const fecha = (iso: string | null) =>
+  iso ? iso.slice(0, 10).split('-').reverse().join('/') : 'sin dato'
+export const equipos = (n: number) => `${n} ${n === 1 ? 'equipo' : 'equipos'}`

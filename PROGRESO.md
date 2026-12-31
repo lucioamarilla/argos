@@ -1,8 +1,8 @@
 # Progreso de Argos
 
 ## Estado
-**Etapa 3 terminada (31/12/2026). Etapa 4 en curso.** El usuario aprobó el formato de carga y pidió
-seguir hasta terminar todas las etapas sin esperar verificación.
+**Las 4 etapas están terminadas (31/12/2026). Falta que el usuario recorra la interfaz.**
+Interfaz y API: http://127.0.0.1:8000
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
@@ -24,11 +24,14 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
   PC; un programa no reconocido o una PC sin programas lo deja en "no lo sé". 87 tests.
 - Etapa 3: `POST/GET /empresas` (listado con política RLS solo de lectura sobre `empresas`), carga,
   `GET /empresas/{id}/grupos` y datos ficticios: `docker compose exec api python -m app.ficticios`.
-  Grupo de 100 PC: 1,7 s (mediana); búsqueda de un CVE: 1,9 s. El tiempo se va en comparar versiones
-  en Python (`versiones.numerica`), no en la base.
+  Grupo de 100 PC: 1,0 s (mediana); búsqueda de un CVE: 1,2 s (con caché en `versiones.numerica`).
 - Corregido un falso negativo de la etapa 2: una distro sin soporte, o un paquete de Ubuntu sin avisos
   hace más de un año, ya no puede salir "sin fallas conocidas".
-- 69 casos: 66 aciertos, 0 falsos negativos, 0 falsos positivos, 3 "no lo sé". 109 tests.
+- 69 casos: 66 aciertos, 0 falsos negativos, 0 falsos positivos, 3 "no lo sé". 113 tests.
+- Etapa 4: React, Vite y TypeScript en `web/`, compilado dentro de la imagen de la API. Inicio, grupos,
+  grupo (por equipo y por programa), PC, carga con revisión (`?revisar=true`), "¿Nos afecta?" y fuentes.
+  Recorrido con las 4 empresas en 1440×900 y 390×844 en Chrome sin ventana: sin errores de consola ni
+  desbordes. La extensión de Chrome no estaba conectada, así que nadie lo revisó en un navegador real.
 
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).
@@ -41,9 +44,19 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Firefox/Reader: cada rama se evalúa por separado; una rama ESR cerrada no se da por buena.
 - Instalado en Linux sin origen (`fabricante`, `snap`, `flatpak`, `distro`) = "no lo sé".
 - Dependencia nueva: `pyyaml`, porque los avisos de Mozilla vienen en YAML.
+- La especificación manda sobre los diseños: sin login, usuarios, historial, reporte PDF, script,
+  WinRAR ni Red Hat; dice "No lo sé" y no "Faltan datos". Sí hay "¿Nos afecta?" y "Fuentes".
+- Sin carga a mano de un equipo (el diseño la mostraba): se sube CSV o JSON.
+- Sin router ni librería de componentes; rutas con `#`. Dependencias fuera de la especificación:
+  `@vitejs/plugin-react` (compilar JSX) y `@fontsource/*` (fuentes servidas localmente).
+- La API acepta solo `Host` local (no hay login).
 - Se usan las descargas directas de GitHub: su API sin clave permite 60 pedidos por hora.
 
 ## Pendiente y a resolver
+- Recorrer la interfaz en un navegador real.
+- `git push` (el repositorio local está adelantado respecto de `origin`).
+- Un Chrome viejo muestra miles de fallas (5277 en 124.0.6367.201); se listan 20 por programa.
+- Un inventario viejo se muestra con su fecha, pero no cambia el estado.
 - **7-Zip en Windows nunca sale verde:** para 5 CVE (CVE-2022-47111, -47112, CVE-2023-40481,
   CVE-2025-11001, -11002) CVE List y NVD solo dicen qué versión estaba afectada, no cuál corrige.
   Propuesta sin aprobar: leer https://www.7-zip.org/history.txt (cubre 11001/11002) y una tabla
@@ -52,17 +65,14 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
   Tenable), no del boletín. Conviene revisarlos a mano.
 - En los casos de Debian y Ubuntu el aviso oficial es la misma fuente que carga Argos.
 - El EPSS que no está en caché queda vacío. La búsqueda puntual consulta solo CVE List, no NVD.
-- Etapa 4: `docs/diseno/Argos v2.pdf` muestra cosas fuera de alcance (WinRAR, login, usuarios,
-  reporte PDF, instalar script, historial, NVD y Red Hat como fuentes) y dice "Faltan datos" donde
-  la especificación dice "No lo sé". Confirmar antes de construir.
 - La especificación cita `docs/fuentes-vulnerabilidades.csv`; está en `docs/diseno/`.
 - Los tests avisan que Starlette pide `httpx2` en lugar de `httpx`. Hoy funciona.
 
 ## Cómo seguir
-1. Leer `CLAUDE.md`, este archivo y la sección de la etapa en `docs/diseno/prompt-argos.md`.
-2. `docker compose up -d --build --wait` y `docker compose run --rm --build pruebas`.
-3. `docker compose logs -f sincronizar` hasta `Listo epss`; después
-   `docker compose exec api python -m app.medir`.
+1. `docker compose up -d --build --wait`
+2. `docker compose logs -f sincronizar` hasta `Listo epss` (solo la primera vez).
+3. `docker compose exec api python -m app.ficticios` y abrir http://127.0.0.1:8000.
+4. `docker compose run --rm --build pruebas` y `docker compose exec api python -m app.medir`.
 
 ## Notas
 - Puerto 5433 porque 5432 lo usa otro proyecto (tfinder).
