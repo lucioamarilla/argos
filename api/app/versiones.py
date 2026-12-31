@@ -75,3 +75,50 @@ def comparar_dpkg(a: str, b: str) -> int | None:
     if x[0] != y[0]:
         return -1 if x[0] < y[0] else 1
     return _comparar_tramo(x[1], y[1]) or _comparar_tramo(x[2], y[2])
+
+
+# Orden de rpm (rpmvercmp). No es el de dpkg: acá los números le ganan a las letras
+# y los separadores no cuentan.
+_RPM = re.compile(r"(?:(\d{1,9}):)?([A-Za-z0-9._+~^]+)(?:-([A-Za-z0-9._+~^]+))?")
+_TROZO = re.compile(r"\d+|[A-Za-z]+|~|\^")
+
+
+def _comparar_rpm_tramo(a: str, b: str) -> int:
+    x, y = _TROZO.findall(a), _TROZO.findall(b)
+    for i in range(max(len(x), len(y))):
+        p = x[i] if i < len(x) else None
+        q = y[i] if i < len(y) else None
+        if p == q:
+            continue
+        # "~" va antes que todo, incluso que terminar.
+        if p == "~" or q == "~":
+            return -1 if p == "~" else 1
+        # "^" va después de terminar, pero antes que cualquier otra cosa.
+        if p == "^" or q == "^":
+            if p is None:
+                return -1
+            if q is None:
+                return 1
+            return -1 if p == "^" else 1
+        if p is None or q is None:
+            return -1 if p is None else 1
+        if p.isdigit() != q.isdigit():
+            return 1 if p.isdigit() else -1
+        if p.isdigit():
+            p, q = int(p), int(q)
+        if p != q:
+            return -1 if p < q else 1
+    return 0
+
+
+def comparar_rpm(a: str, b: str) -> int | None:
+    """-1, 0 o 1. None si alguna no es una versión de paquete válida."""
+    if not a or not b or len(a) > LARGO_MAXIMO or len(b) > LARGO_MAXIMO:
+        return None
+    x, y = _RPM.fullmatch(a.strip()), _RPM.fullmatch(b.strip())
+    if not x or not y:
+        return None
+    epoca = int(x[1] or 0), int(y[1] or 0)
+    if epoca[0] != epoca[1]:
+        return -1 if epoca[0] < epoca[1] else 1
+    return _comparar_rpm_tramo(x[2], y[2]) or _comparar_rpm_tramo(x[3] or "", y[3] or "")

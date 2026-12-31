@@ -4,13 +4,14 @@ Cada regla dice algo sobre un CVE y da True (afecta), False (no afecta) o None
 (no se puede saber). Basta un True para que afecte. Sin ningún True, un False
 alcanza para descartarlo. Si solo hay None, es "no lo sé".
 """
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
 from app import versiones
 from app.catalogo import Reconocido, reconocer
-from app.soporte import SIN_SOPORTE, soporte
+from app.soporte import OFFICE, SIN_SOPORTE, soporte
 
 ALERTA = "alerta"
 DESACTUALIZADO = "desactualizado"
@@ -19,6 +20,7 @@ SIN_FALLAS = "sin_fallas_conocidas"
 _PEOR_PRIMERO = [ALERTA, DESACTUALIZADO, NO_SE, SIN_FALLAS]
 
 VIGENCIA_FUENTE = timedelta(hours=72)
+_OFFICE = re.compile(r"microsoft office [\w ]*?(2016|2019|2021)\b", re.I)
 
 # Fuentes que tienen que estar al día para poder decir "sin fallas conocidas".
 FUENTES_FABRICANTE = {
@@ -27,9 +29,16 @@ FUENTES_FABRICANTE = {
     "firefox": ("mozilla",),
     "7zip": ("cvelist", "nvd"),
     "reader": ("cvelist", "nvd"),
+    "thunderbird": ("mozilla",),
+    "postgresql": ("cvelist",),
+    "apache": ("cvelist",),
+    "nginx": ("cvelist",),
+    "winrar": ("cvelist", "nvd"),
+    "notepad": ("cvelist",),
 }
 # Segmentos mínimos: "124" no alcanza para saber qué compilación de Chrome es.
-_SEGMENTOS = {"chrome": 4, "edge": 4, "reader": 3}
+_SEGMENTOS = {"chrome": 4, "edge": 4, "reader": 3, "postgresql": 2, "apache": 3, "nginx": 3,
+              "winrar": 2}
 _DISTROS = {
     ("ubuntu", "20.04"), ("ubuntu", "22.04"), ("ubuntu", "24.04"), ("ubuntu", "26.04"),
     ("debian", "11"), ("debian", "12"), ("debian", "13"),
@@ -233,7 +242,10 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
     ahora = ahora or datetime.now(timezone.utc)
     que = reconocer(programa.nombre)
     if que is None:
-        return Resultado(NO_SE, motivos=["Programa no reconocido"], version=programa.version)
+        motivo = "Programa no reconocido"
+        if (m := _OFFICE.match(programa.nombre or "")) and OFFICE[m[1]] < ahora.date():
+            motivo = f"Office {m[1]} terminó su soporte el {OFFICE[m[1]]:%d/%m/%Y}"
+        return Resultado(NO_SE, motivos=[motivo], version=programa.version)
     res = Resultado(NO_SE, producto=que.producto, version=programa.version)
 
     ecosistema, motivo = ecosistema_de(programa, que)
@@ -257,7 +269,8 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
     else:
         necesarias = FUENTES_FABRICANTE[que.producto]
         texto = programa.version.strip()
-        if (programa.sistema or "").lower() != "windows":
+        # El instalador de PostgreSQL en Windows agrega "-1" de empaquetado.
+        if (programa.sistema or "").lower() != "windows" or que.producto == "postgresql":
             texto = texto.split("-")[0]   # revisión del empaquetado: 138.0.7204.96-1
         if que.producto == "firefox" and texto.lower().endswith("esr"):
             texto, esr = texto[:-3], True

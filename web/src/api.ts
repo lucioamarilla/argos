@@ -11,7 +11,10 @@ export type Accion = {
 }
 export type Sistema = {
   nombre: string | null; version: string | null
-  soporte: 'con_soporte' | 'sin_soporte' | 'no_lo_se'; explicacion: string; aviso: string
+  soporte: 'con_soporte' | 'sin_soporte' | 'no_lo_se'; explicacion: string
+  titulo: string; estado: Estado; motivos: string[]; reiniciar: boolean
+  fallas_total: number; kev_total: number; con_correccion: number; con_pro: number
+  fallas?: { cve: string; paquete: string | null; instalada: string; corrige: string | null; en_kev: boolean; epss: number | null; requiere_pro: boolean }[]
 }
 export type Equipo = Ref & {
   estado: Estado; programas: Record<string, Estado>; sistema: Sistema
@@ -40,7 +43,7 @@ export type Programa = {
   inciertas_total: number; sin_correccion: number; actualizar_a: string | null; motivos: string[]
 }
 export type FichaEquipo = Omit<Equipo, 'programas'> & {
-  grupo_id: string; grupo: string; fecha_inventario: string | null
+  grupo_id: string; grupo: string; fecha_inventario: string | null; avisos: string[]; visto: string | null
   programas: Programa[]; cobertura: Fuente[]
 }
 

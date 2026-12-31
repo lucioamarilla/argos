@@ -119,6 +119,11 @@ li { margin: 2pt 0; }
 {% for q in d.equipos if q.estado != "no_lo_se" %}
 <h3>{{ q.nombre }} <span class="gris">· {{ q.grupo }} ·</span> <span class="estado {{ q.estado }}">{{ ESTADOS[q.estado] }}</span></h3>
 <p class="gris">{{ (q.sistema.nombre or "sistema sin dato")|capitalize }} {{ q.sistema.version or "" }} · {{ q.sistema.explicacion }} · Inventario: {{ q.inventario|fecha }}</p>
+<p><strong>Parches del sistema:</strong> <span class="estado {{ q.sistema.estado }}">{{ ESTADOS[q.sistema.estado] }}</span>
+  {% if q.sistema.fallas_total %} · {{ q.sistema.fallas_total }} fallas ({{ q.sistema.con_correccion }} con actualización disponible{% if q.sistema.con_pro %}, {{ q.sistema.con_pro }} solo con Ubuntu Pro{% endif %}, {{ q.sistema.kev_total }} usadas en ataques){% endif %}
+  {% if q.sistema.reiniciar %} · <strong>Falta reiniciar: hay un kernel corregido instalado.</strong>{% endif %}
+  {% if q.sistema.motivos %}<br><span class="gris">{{ q.sistema.motivos|join(". ") }}.</span>{% endif %}</p>
+{% if q.programas %}
 <table class="fija">
   <thead><tr><th style="width: 23%">Programa</th><th style="width: 21%">Instalada</th><th style="width: 20%">Actualizar a</th><th style="width: 8%">Fallas</th><th style="width: 9%">En KEV</th><th style="width: 19%">Estado</th></tr></thead>
   <tbody>
@@ -134,6 +139,7 @@ li { margin: 2pt 0; }
   {% endfor %}
   </tbody>
 </table>
+{% endif %}
 {% else %}
 <p>Ningún equipo se pudo evaluar.</p>
 {% endfor %}
@@ -149,7 +155,9 @@ li { margin: 2pt 0; }
   <tr>
     <td>{{ q.nombre }}</td>
     <td>{{ q.grupo }}</td>
-    <td>{% for p in q.programas if p.estado == "no_lo_se" %}{{ p.nombre }} {{ p.version or "(sin versión)" }}: {{ p.motivos[0] if p.motivos else "faltan datos" }}.{% if not loop.last %}<br>{% endif %}{% else %}No trae ningún programa.{% endfor %}</td>
+    <td>{% if q.sistema.estado == "no_lo_se" %}{{ q.sistema.titulo }}: {{ q.sistema.motivos[0] if q.sistema.motivos else "faltan datos" }}.<br>{% endif %}
+      {% for a in q.avisos %}{{ a }}.<br>{% endfor %}
+      {% for p in q.programas if p.estado == "no_lo_se" %}{{ p.nombre }} {{ p.version or "(sin versión)" }}: {{ p.motivos[0] if p.motivos else "faltan datos" }}.{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
   </tr>
   {% endfor %}
   </tbody>
@@ -160,7 +168,6 @@ li { margin: 2pt 0; }
 {% if d.con_dudas %}
 <p>Además, {{ d.con_dudas }} {{ "equipo con fallas o sin fallas conocidas tiene" if d.con_dudas == 1 else "equipos de los otros estados tienen" }} algún programa sin evaluar.</p>
 {% endif %}
-<p>Los parches del sistema operativo no se evalúan en esta versión.</p>
 
 <h2>Fecha y cobertura de los datos</h2>
 <table>

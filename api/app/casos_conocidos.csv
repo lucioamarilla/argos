@@ -62,9 +62,29 @@ caso;programa;version;sistema;version_sistema;origen;cve;esperado;enlace;nota
 61;Google Chrome;;windows;11;;;no_lo_se;;sin versión
 62;Google Chrome;124;windows;11;;;no_lo_se;;versión incompleta
 63;7-Zip;veinticuatro;windows;11;;;no_lo_se;;versión ilegible
-64;Notepad++;8.6;windows;11;;;no_lo_se;;programa no reconocido
+64;VLC media player;3.0.21;windows;11;;;no_lo_se;;programa no reconocido
 65;Mozilla Firefox;131.0;ubuntu;24.04;;;no_lo_se;;sin origen de instalación
 66;Adobe Acrobat Reader;24.003.20112;ubuntu;24.04;fabricante;;no_lo_se;;Reader fuera de Windows
 67;7zip;19.00;debian;10;distro;;no_lo_se;;distribución sin datos
 68;firefox;136.0+build3-0ubuntu0.20.04.1;ubuntu;20.04;distro;;no_lo_se;https://ubuntu.com/about/release-cycle;distribución sin soporte estándar
 69;firefox;136.0+build3-0ubuntu0.20.04.1;ubuntu;20.04;distro;CVE-2026-4684;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2026-20/;Mozilla corrige en 149
+70;Mozilla Thunderbird;131.0;windows;11;;CVE-2024-9680;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-52/;antes de la corrección
+71;Mozilla Thunderbird;131.0.1;windows;11;;CVE-2024-9680;no_afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-52/;en el límite
+72;Mozilla Thunderbird;128.3.0;windows;11;;CVE-2024-9680;afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-52/;rama ESR sin corregir
+73;Mozilla Thunderbird;128.3.1;windows;11;;CVE-2024-9680;no_afecta;https://www.mozilla.org/en-US/security/advisories/mfsa2024-52/;rama ESR en el límite
+74;PostgreSQL 17;17.2-1;windows;11;;CVE-2025-1094;afecta;https://www.postgresql.org/support/security/CVE-2025-1094/;antes de la corrección
+75;PostgreSQL 17;17.3-1;windows;11;;CVE-2025-1094;no_afecta;https://www.postgresql.org/support/security/CVE-2025-1094/;en el límite
+76;PostgreSQL 16;16.6-1;windows;11;;CVE-2025-1094;afecta;https://www.postgresql.org/support/security/CVE-2025-1094/;otra rama
+77;Apache HTTP Server;2.4.59;windows;11;;CVE-2024-38475;afecta;https://httpd.apache.org/security/vulnerabilities_24.html;última afectada
+78;Apache HTTP Server;2.4.60;windows;11;;CVE-2024-38475;no_afecta;https://httpd.apache.org/security/vulnerabilities_24.html;en el límite
+79;Apache HTTP Server;2.4.41;windows;11;;CVE-2024-38475;afecta;https://httpd.apache.org/security/vulnerabilities_24.html;muy vieja
+80;nginx;1.27.3;windows;11;;CVE-2025-23419;afecta;https://nginx.org/en/security_advisories.html;rama principal, antes
+81;nginx;1.27.4;windows;11;;CVE-2025-23419;no_afecta;https://nginx.org/en/security_advisories.html;rama principal, en el límite
+82;nginx;1.26.2;windows;11;;CVE-2025-23419;afecta;https://nginx.org/en/security_advisories.html;rama estable, antes
+83;nginx;1.26.3;windows;11;;CVE-2025-23419;no_afecta;https://nginx.org/en/security_advisories.html;rama estable, en el límite
+84;WinRAR;7.12;windows;11;;CVE-2025-8088;afecta;https://www.win-rar.com/singlenewsview.html?&L=0&tx_ttnews%5Btt_news%5D=283&cHash=a64b4a8f662d3639dec8d65f47bc93c5;última afectada
+85;WinRAR;7.13;windows;11;;CVE-2025-8088;no_afecta;https://www.win-rar.com/singlenewsview.html?&L=0&tx_ttnews%5Btt_news%5D=283&cHash=a64b4a8f662d3639dec8d65f47bc93c5;en el límite
+86;WinRAR;7.00 (64-bit);windows;11;;CVE-2025-8088;afecta;https://www.win-rar.com/singlenewsview.html?&L=0&tx_ttnews%5Btt_news%5D=283&cHash=a64b4a8f662d3639dec8d65f47bc93c5;vieja
+87;Notepad++ (64-bit x64);8.8.8;windows;11;;CVE-2025-15556;afecta;https://notepad-plus-plus.org/news/v889-released/;antes de la corrección
+88;Notepad++ (64-bit x64);8.8.9;windows;11;;CVE-2025-15556;no_afecta;https://notepad-plus-plus.org/news/v889-released/;en el límite
+89;Notepad++ (64-bit x64);8.7;windows;11;;CVE-2025-15556;afecta;https://notepad-plus-plus.org/news/v889-released/;vieja

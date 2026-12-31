@@ -38,7 +38,8 @@ CVELIST = "https://github.com/CVEProject/cvelistV5/releases"
 CVELIST_DIA = CVELIST + "/download/cve_{0}_at_end_of_day/{0}_delta_CVEs_at_end_of_day.zip"
 CVE_API = "https://cveawg.mitre.org/api/cve/"
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
-NVD_CPE = ["cpe:2.3:a:7-zip:7-zip", "cpe:2.3:a:google:chrome",
+REDHAT = "https://osv-vulnerabilities.storage.googleapis.com/Red%20Hat/all.zip"
+NVD_CPE = ["cpe:2.3:a:7-zip:7-zip", "cpe:2.3:a:google:chrome", "cpe:2.3:a:rarlab:winrar",
            "cpe:2.3:a:adobe:acrobat_reader", "cpe:2.3:a:adobe:acrobat_reader_dc"]
 MSRC = "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
 MOZILLA = ("https://github.com/mozilla/foundation-security-advisories/"
@@ -72,6 +73,25 @@ def guardar(conexion, fuente: str, lote: str | None, reglas) -> None:
         ), filas)
 
 
+def guardar_avisos(conexion, fuente: str, avisos) -> None:
+    """Reemplaza los avisos de paquetes de una distribución. Son cientos de miles: van por COPY."""
+    conexion.execute(text("DELETE FROM avisos_paquetes WHERE fuente_id = :f"), {"f": fuente})
+    cursor = conexion.connection.cursor()
+    with cursor.copy("COPY avisos_paquetes (fuente_id, ecosistema, paquete, cve_id, corregida,"
+                     " publicada) FROM STDIN") as copia:
+        for a in avisos:
+            copia.write_row((fuente, *a))
+
+
+def guardar_parches(conexion, lote: str, parches) -> None:
+    conexion.execute(text("DELETE FROM parches_windows WHERE lote = :l"), {"l": lote})
+    if parches:
+        conexion.execute(text(
+            "INSERT INTO parches_windows (lote, cve_id, producto, compilacion, revision, publicada)"
+            " VALUES (:l, :cve, :producto, :compilacion, :revision, :publicada)"
+        ), [p | {"l": lote} for p in parches])
+
+
 def guardar_detalle(conexion, registro: dict) -> None:
     detalle = lectores.leer_detalle(registro)
     if detalle:
@@ -87,6 +107,7 @@ def _cves_de_interes(conexion) -> set[str]:
     """Los CVE que Argos puede llegar a mostrar: de ellos se guarda el detalle."""
     return set(conexion.execute(text(
         "SELECT cve_id FROM reglas UNION SELECT cve_id FROM kev "
+        "UNION SELECT cve_id FROM avisos_paquetes UNION SELECT cve_id FROM parches_windows "
         "UNION SELECT cve_id FROM consultas_cve WHERE encontrada")).scalars())
 
 
@@ -109,7 +130,8 @@ def _registros_zip(ruta: str):
 
 def _nuestro(crudo: bytes) -> bool:
     bajo = crudo.lower()
-    return any(p in bajo for p in (b"chrome", b"7-zip", b"7zip", b"acrobat"))
+    return any(p in bajo for p in (b"chrome", b"7-zip", b"7zip", b"acrobat", b"postgresql",
+                                   b"apache http server", b"nginx", b"winrar", b"notepad"))
 
 
 def _ultima_publicacion() -> tuple[str, str]:
@@ -223,12 +245,16 @@ def sincronizar_msrc(conexion, marca: dict) -> dict:
             continue
         if not doc["CvrfUrl"].startswith("https://api.msrc.microsoft.com/"):
             raise ValueError("MSRC apunta a otro servidor")
-        reglas = lectores.leer_msrc(bajar_json(doc["CvrfUrl"], 100 * MB))
-        guardar(conexion, "msrc", doc["ID"], reglas)
+        documento = bajar_json(doc["CvrfUrl"], 100 * MB)
+        guardar(conexion, "msrc", doc["ID"], lectores.leer_msrc(documento))
+        guardar_parches(conexion, doc["ID"], lectores.leer_msrc_windows(documento))
         vistos[doc["ID"]] = doc["CurrentReleaseDate"]
     total = conexion.execute(text("SELECT count(*) FROM reglas WHERE fuente_id = 'msrc'")).scalar_one()
     if total < 100:
         raise ValueError(f"msrc quedó con {total} reglas")
+    parches = conexion.execute(text("SELECT count(*) FROM parches_windows")).scalar_one()
+    if parches < 1000:
+        raise ValueError(f"msrc quedó con {parches} parches de Windows")
     return {"documentos": vistos}
 
 
@@ -251,23 +277,50 @@ def sincronizar_mozilla(conexion, marca: dict) -> dict:
 def sincronizar_ubuntu(conexion, marca: dict) -> dict:
     ruta = os.path.join(DATOS, "ubuntu.tar.xz")
     bajar_a_archivo(UBUNTU, ruta, 1000 * MB)
-    reglas = []
+    reglas, avisos = [], {}
     with tarfile.open(ruta) as tar:
         for m in tar:
             nombre = m.name.rsplit("/", 1)[-1]
             if not (m.isfile() and nombre.startswith("UBUNTU-CVE-") and m.size < 20 * MB):
                 continue
             crudo = tar.extractfile(m).read()
-            if b"7zip" in crudo or b"firefox" in crudo:
-                reglas += lectores.leer_ubuntu(json.loads(crudo))
+            programa = b"7zip" in crudo or b"firefox" in crudo
+            reciente = nombre[11:15] >= DESDE[:4]
+            if not (programa or reciente):
+                continue
+            registro = json.loads(crudo)
+            if programa:
+                reglas += lectores.leer_ubuntu(registro)
+            if reciente:
+                lectores.sumar_avisos_ubuntu(registro, avisos)
     os.remove(ruta)
     guardar(conexion, "ubuntu", None, exigir(list(dict.fromkeys(reglas)), 50, "ubuntu"))
+    filas = [(*clave, *valor) for clave, valor in avisos.items()]
+    guardar_avisos(conexion, "ubuntu", exigir(filas, 10_000, "ubuntu (paquetes)"))
     return {}
 
 
 def sincronizar_debian(conexion, marca: dict) -> dict:
-    reglas = lectores.leer_debian(bajar_json(DEBIAN, 500 * MB))
+    seguimiento = bajar_json(DEBIAN, 500 * MB)
+    reglas = lectores.leer_debian(seguimiento)
     guardar(conexion, "debian", None, exigir(reglas, 500, "debian"))
+    avisos = lectores.leer_avisos_debian(seguimiento, DESDE[:4])
+    guardar_avisos(conexion, "debian", exigir(avisos, 10_000, "debian (paquetes)"))
+    return {}
+
+
+def sincronizar_redhat(conexion, marca: dict) -> dict:
+    """Red Hat publica acá solo lo que ya corrigió (RHSA)."""
+    ruta = os.path.join(DATOS, "redhat.zip")
+    bajar_a_archivo(REDHAT, ruta, 500 * MB)
+    avisos = {}
+    with zipfile.ZipFile(ruta) as z:
+        for info in z.infolist():
+            if info.filename.startswith("RHSA-") and info.file_size < 20 * MB:
+                lectores.sumar_avisos_redhat(json.loads(z.read(info)), avisos, DESDE)
+    os.remove(ruta)
+    filas = [(*clave, *valor) for clave, valor in avisos.items()]
+    guardar_avisos(conexion, "redhat", exigir(filas, 5_000, "redhat"))
     return {}
 
 
@@ -287,7 +340,8 @@ def sincronizar_kev(conexion, marca: dict) -> dict:
 
 def sincronizar_epss(conexion, marca: dict) -> dict:
     cves = conexion.execute(text(
-        "SELECT cve_id FROM reglas UNION SELECT cve_id FROM consultas_cve WHERE encontrada ORDER BY 1"
+        "SELECT cve_id FROM reglas UNION SELECT cve_id FROM consultas_cve WHERE encontrada "
+        "UNION SELECT cve_id FROM avisos_paquetes UNION SELECT cve_id FROM parches_windows ORDER BY 1"
     )).scalars().all()
     if not cves:
         raise ValueError("Todavía no hay CVE para pedir su EPSS")
@@ -308,6 +362,7 @@ FUENTES = {
     "mozilla": ("Avisos de Mozilla", sincronizar_mozilla),
     "debian": ("Debian Security Tracker", sincronizar_debian),
     "ubuntu": ("Ubuntu (OSV)", sincronizar_ubuntu),
+    "redhat": ("Red Hat (OSV)", sincronizar_redhat),
     "msrc": ("Microsoft MSRC", sincronizar_msrc),
     "nvd": ("NVD", sincronizar_nvd),
     "cvelist": ("CVE List", sincronizar_cvelist),

@@ -10,17 +10,16 @@ from functools import cmp_to_key
 
 from sqlalchemy import Connection, bindparam, text
 
-from app import consecuencias, evaluacion, versiones
+from app import consecuencias, evaluacion, sistema, versiones
 from app.busqueda import cargar_datos
 from app.catalogo import PRODUCTOS, reconocer
 from app.evaluacion import NO_SE, Datos, Programa, evaluar, juzgar_cve, peor
 from app.soporte import SIN_SOPORTE, soporte
 
 ESTADOS = (evaluacion.ALERTA, evaluacion.DESACTUALIZADO, NO_SE, evaluacion.SIN_FALLAS)
-AVISO_SISTEMA = "Los parches del sistema operativo no se evalúan en esta versión"
 
 _EQUIPOS = ("SELECT equipo_id, grupo_id, identificador, nombre, sistema, version_sistema,"
-            " fecha_inventario FROM equipos")
+            " fecha_inventario, compilacion, kernel_paquete, avisos, visto FROM equipos")
 _PROGRAMAS = ("SELECT programa_id, p.equipo_id, nombre_original, version, origen,"
               " sistema, version_sistema FROM programas_instalados p"
               " JOIN equipos e USING (empresa_id, equipo_id)")
@@ -77,20 +76,47 @@ def _ficha_programa(fila, resultado, maximo: int | None = None) -> dict:
     return ficha
 
 
-def _ficha_equipo(equipo, propios: list) -> dict:
-    """`propios`: pares (fila, resultado) de ese equipo. Sin programas es "no lo sé"."""
+def sistemas_de(central: Connection, usuarios: Connection, equipos) -> dict:
+    """equipo_id -> parches del sistema."""
+    paquetes: dict = {}
+    for f in usuarios.execute(text(
+        "SELECT equipo_id, paquete, version FROM paquetes_instalados "
+        "WHERE equipo_id = ANY(:q) ORDER BY paquete, version"),
+            {"q": [e.equipo_id for e in equipos]}):
+        paquetes.setdefault(f.equipo_id, []).append((f.paquete, f.version))
+    resultados = sistema.evaluar_sistemas(central, [sistema.Maquina(
+        e.sistema or "", e.version_sistema or "", e.compilacion, e.kernel_paquete,
+        tuple(paquetes.get(e.equipo_id, ()))) for e in equipos])
+    for e, r in zip(equipos, resultados):
+        r.con_paquetes = e.equipo_id in paquetes
+    return {e.equipo_id: r for e, r in zip(equipos, resultados)}
+
+
+def _ficha_equipo(equipo, propios: list, so) -> dict:
+    """`propios`: pares (fila, resultado) de ese equipo; `so`: sus parches del sistema."""
     estado_so, explicacion = soporte(equipo.sistema, equipo.version_sistema)
     por_producto: dict[str, set] = {}
     for _, r in propios:
         por_producto.setdefault(r.producto or "otro", set()).add(r.estado)
+    estados = [r.estado for _, r in propios] + [so.estado]
+    # Lo que el script no pudo leer, o un inventario sin programas, no puede quedar en verde.
+    if equipo.avisos or (not propios and not so.con_paquetes):
+        estados.append(NO_SE)
     return {
         "equipo_id": equipo.equipo_id, "grupo_id": equipo.grupo_id,
         "identificador": equipo.identificador, "nombre": equipo.nombre,
-        "fecha_inventario": equipo.fecha_inventario,
-        "estado": peor(r.estado for _, r in propios),
+        "fecha_inventario": equipo.fecha_inventario, "visto": equipo.visto,
+        "avisos": list(equipo.avisos),
+        "estado": peor(estados),
         "programas": {p: peor(e) for p, e in por_producto.items()},
         "sistema": {"nombre": equipo.sistema, "version": equipo.version_sistema,
-                    "soporte": estado_so, "explicacion": explicacion, "aviso": AVISO_SISTEMA},
+                    "soporte": estado_so, "explicacion": explicacion,
+                    "titulo": so.nombre, "estado": so.estado, "motivos": so.motivos,
+                    "fallas_total": len(so.fallas),
+                    "kev_total": sum(f.en_kev for f in so.fallas.values()),
+                    "con_correccion": sum(f.actualizable for f in so.fallas.values()),
+                    "con_pro": sum(f.requiere_pro for f in so.fallas.values()),
+                    "reiniciar": so.reiniciar},
     }
 
 
@@ -114,7 +140,10 @@ def estado_equipo(central: Connection, usuarios: Connection, equipo_id) -> dict 
     _, resultados = _evaluar_lote(central, filas)
     propios = [(f, resultados[programa_de(f)]) for f in filas]
     propios.sort(key=lambda par: ESTADOS.index(par[1].estado))
-    ficha = _ficha_equipo(equipo, propios)
+    so = sistemas_de(central, usuarios, [equipo])[equipo.equipo_id]
+    ficha = _ficha_equipo(equipo, propios, so)
+    ficha["sistema"]["fallas"] = [asdict(f) | {"requiere_pro": f.requiere_pro}
+                                  for f in so.ordenadas[:20]]
     ficha["programas"] = [_ficha_programa(f, r, maximo=20) for f, r in propios]
     ficha["grupo"] = usuarios.execute(
         text("SELECT nombre FROM grupos WHERE grupo_id = :id"), {"id": equipo.grupo_id}).scalar()
@@ -122,7 +151,7 @@ def estado_equipo(central: Connection, usuarios: Connection, equipo_id) -> dict 
     return ficha
 
 
-def resumen_de(equipos, filas, resultados, grupos: dict) -> dict:
+def resumen_de(equipos, filas, resultados, grupos: dict, sistemas: dict) -> dict:
     """Totales, fichas y qué actualizar para un conjunto de equipos ya evaluado."""
     por_equipo: dict = {}
     fallas: dict = {}          # cve -> (falla, equipos afectados)
@@ -140,13 +169,22 @@ def resumen_de(equipos, filas, resultados, grupos: dict) -> dict:
         for f in r.fallas:
             fallas.setdefault(f.cve, (f, set()))[1].add(fila.equipo_id)
 
-    fichas = [_ficha_equipo(e, por_equipo.get(e.equipo_id, [])) for e in equipos]
+    for equipo in equipos:
+        so = sistemas[equipo.equipo_id]
+        # Solo lo que se puede resolver actualizando entra en "qué hacer".
+        if any(f.actualizable for f in so.fallas.values()):
+            estados, afectados = acciones.setdefault("sistema:" + so.nombre, (set(), set()))
+            estados.add(so.estado)
+            afectados.add(equipo.equipo_id)
+    fichas = [_ficha_equipo(e, por_equipo.get(e.equipo_id, []), sistemas[e.equipo_id])
+              for e in equipos]
     fichas.sort(key=lambda f: ESTADOS.index(f["estado"]))
     urgentes = sorted(fallas.values(), key=lambda par: (
         not par[0].en_kev, -len(par[1]), -(par[0].epss or 0), par[0].cve))
     cuenta = Counter(f["estado"] for f in fichas)
     lista = [{
-        "producto": producto, "nombre": PRODUCTOS[producto], "estado": peor(estados),
+        "producto": producto, "nombre": PRODUCTOS.get(producto, producto.removeprefix("sistema:")),
+        "estado": peor(estados),
         "equipos": [{"equipo_id": f["equipo_id"], "nombre": f["nombre"]}
                     for f in sorted(fichas, key=lambda f: f["nombre"])
                     if f["equipo_id"] in afectados],
@@ -187,14 +225,15 @@ def resumen_grupo(central: Connection, usuarios: Connection, grupo_id) -> dict |
     if grupo_id not in grupos:
         return None
     return {"grupo_id": grupo_id, "nombre": grupos[grupo_id],
-            **resumen_de(equipos, filas, resultados, grupos),
+            **resumen_de(equipos, filas, resultados, grupos,
+                         sistemas_de(central, usuarios, equipos)),
             "cobertura": cobertura(central)}
 
 
 def resumen_empresa(central: Connection, usuarios: Connection) -> dict:
     """Todos los equipos evaluados una sola vez, con el total de cada grupo."""
     equipos, filas, resultados, grupos = evaluar_alcance(central, usuarios)
-    total = resumen_de(equipos, filas, resultados, grupos)
+    total = resumen_de(equipos, filas, resultados, grupos, sistemas_de(central, usuarios, equipos))
     fichas = total.pop("equipos")
     total["grupos"] = []
     for grupo_id, nombre in grupos.items():
@@ -235,8 +274,8 @@ def _correcciones(central: Connection, cve: str) -> list[dict]:
         "WHERE cve_id = :c ORDER BY producto, ecosistema NULLS FIRST, paquete, hasta"), {"c": cve}):
         nombre = PRODUCTOS.get(r.producto, r.producto)
         if r.ecosistema:
-            sistema, version = r.ecosistema.split(":")
-            nombre += f" en {sistema.capitalize()} {version} (paquete {r.paquete})"
+            distro, version = r.ecosistema.split(":")
+            nombre += f" en {distro.capitalize()} {version} (paquete {r.paquete})"
         elif r.paquete in ("esr", "classic"):
             nombre += " ESR" if r.paquete == "esr" else " (rama clásica)"
         corrige, despues, estado = casos.setdefault(nombre, (set(), set(), set()))
@@ -257,6 +296,20 @@ def _correcciones(central: Connection, cve: str) -> list[dict]:
         else:
             texto = "La fuente no dice qué versión la corrige"
         salida.append({"programa": nombre, "texto": texto})
+    for r in central.execute(text(
+        "SELECT ecosistema, paquete, corregida FROM avisos_paquetes WHERE cve_id = :c "
+        "ORDER BY ecosistema, paquete LIMIT 60"), {"c": cve}):
+        distro, version = r.ecosistema.split(":")
+        salida.append({
+            "programa": f"Paquete {r.paquete} en {sistema.NOMBRES[distro]} {version}",
+            "texto": "No está afectado" if r.corregida == "0" else
+            f"Actualizar a {r.corregida} o posterior" if r.corregida else "Sin corrección publicada"})
+    for r in central.execute(text(
+        "SELECT producto, compilacion, max(revision) AS revision FROM parches_windows "
+        "WHERE cve_id = :c GROUP BY producto, compilacion ORDER BY producto, compilacion"), {"c": cve}):
+        salida.append({
+            "programa": f"{sistema.NOMBRES[r.producto]}, compilación {r.compilacion}",
+            "texto": f"Actualizar a 10.0.{r.compilacion}.{r.revision} o posterior"})
     return salida
 
 
@@ -268,7 +321,9 @@ def ficha_falla(central: Connection, cve: str) -> dict:
     d = detalles(central, [cve])[cve]
     fuentes = [dict(f) for f in central.execute(text(
         "SELECT f.nombre, f.ultimo_exito FROM fuentes f WHERE f.fuente_id IN "
-        "(SELECT fuente_id FROM reglas WHERE cve_id = :c) "
+        "(SELECT fuente_id FROM reglas WHERE cve_id = :c UNION "
+        "SELECT fuente_id FROM avisos_paquetes WHERE cve_id = :c UNION "
+        "SELECT 'msrc' FROM parches_windows WHERE cve_id = :c) "
         "OR (f.fuente_id = 'kev' AND :k) OR (f.fuente_id = 'cvelist' AND :d) ORDER BY f.nombre"),
         {"c": cve, "k": d["en_kev"], "d": d["descripcion"] is not None}).mappings()]
     return d | {
@@ -292,9 +347,10 @@ def impacto_cve(central: Connection, usuarios: Connection, cve: str) -> dict:
     filas = usuarios.execute(text(_PROGRAMAS)).all()
     productos_cve = set(central.execute(
         text("SELECT DISTINCT producto FROM reglas WHERE cve_id = :c"), {"c": cve}).scalars())
+    del_sistema = sistema.filas_de_cve(central, cve)
     respuesta = {"afecta": NO_SE, "productos": sorted(productos_cve),
                  "afectados": [], "sin_confirmar": [], "motivos": []}
-    if not productos_cve:
+    if not productos_cve and not del_sistema:
         respuesta["motivos"].append("Argos no tiene reglas para saber qué versiones afecta")
         return respuesta
     if not equipos:
@@ -309,20 +365,28 @@ def impacto_cve(central: Connection, usuarios: Connection, cve: str) -> dict:
         por_equipo.setdefault(fila.equipo_id, []).append((juicio, fila))
 
     grupos = dict(usuarios.execute(text("SELECT grupo_id, nombre FROM grupos")).all())
+    sistemas = sistemas_de(central, usuarios, equipos)
     for equipo in equipos:
         propios = por_equipo.get(equipo.equipo_id, [])
+        so = sistemas[equipo.equipo_id]
+        del_so = sistema.juzgar(so, del_sistema, cve)
         base = {"equipo_id": equipo.equipo_id, "nombre": equipo.nombre,
                 "grupo": grupos.get(equipo.grupo_id)}
         afectan = [f for j, f in propios if j == "afecta"]
         dudosos = [f for j, f in propios if j == NO_SE]
-        if afectan:
+        en_so = []
+        if del_so == "afecta":
+            h = so.fallas[cve]
+            en_so = [{"nombre": h.paquete or so.nombre, "version": h.instalada, "corrige": h.corrige}]
+        if afectan or en_so:
             respuesta["afectados"].append(base | {"programas": [
                 {"nombre": f.nombre_original, "version": f.version,
                  "corrige": next((x.corrige for x in resultados[programa_de(f)].fallas
-                                  if x.cve == cve), None)} for f in afectan]})
-        elif dudosos or not propios:
+                                  if x.cve == cve), None)} for f in afectan] + en_so})
+        elif dudosos or del_so == NO_SE or (not propios and not so.con_paquetes):
             respuesta["sin_confirmar"].append(base | {"programas": [
-                {"nombre": f.nombre_original, "version": f.version} for f in dudosos]})
+                {"nombre": f.nombre_original, "version": f.version} for f in dudosos] + (
+                [{"nombre": so.nombre, "version": equipo.compilacion}] if del_so == NO_SE else [])})
 
     if respuesta["afectados"]:
         respuesta["afecta"] = "si"

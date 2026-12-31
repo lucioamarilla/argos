@@ -72,7 +72,8 @@ def armar(central: Connection, usuarios: Connection, tipo: str, grupo_id,
     equipos, filas, resultados, grupos = consultas.evaluar_alcance(central, usuarios, grupo_id)
     if grupo_id is not None and grupo_id not in grupos:
         return None
-    resumen = consultas.resumen_de(equipos, filas, resultados, grupos)
+    sistemas = consultas.sistemas_de(central, usuarios, equipos)
+    resumen = consultas.resumen_de(equipos, filas, resultados, grupos, sistemas)
 
     programas: dict = {}          # equipo_id -> [(fila, resultado)]
     fallas: dict = {}             # cve -> {falla, productos, equipos}
@@ -83,6 +84,11 @@ def armar(central: Connection, usuarios: Connection, tipo: str, grupo_id,
             x = fallas.setdefault(f.cve, {"falla": f, "productos": set(), "equipos": set()})
             x["productos"].add(PRODUCTOS[r.producto])
             x["equipos"].add(fila.equipo_id)
+    for equipo_id, so in sistemas.items():
+        for cve, f in so.fallas.items():
+            x = fallas.setdefault(cve, {"falla": f, "productos": set(), "equipos": set()})
+            x["productos"].add(so.nombre)
+            x["equipos"].add(equipo_id)
     detalle = consultas.detalles(central, fallas)
 
     fichas = []
@@ -99,6 +105,7 @@ def armar(central: Connection, usuarios: Connection, tipo: str, grupo_id,
             "nombre": ficha["nombre"], "grupo": grupos[ficha["grupo_id"]],
             "estado": ficha["estado"], "sistema": ficha["sistema"],
             "inventario": fecha.isoformat() if fecha else None, "programas": lista,
+            "avisos": ficha["avisos"],
         })
     fichas.sort(key=lambda f: (consultas.ESTADOS.index(f["estado"]), f["grupo"], f["nombre"]))
 

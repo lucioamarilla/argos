@@ -16,6 +16,12 @@ PRODUCTOS = {
     "firefox": "Mozilla Firefox",
     "7zip": "7-Zip",
     "reader": "Adobe Acrobat Reader",
+    "thunderbird": "Mozilla Thunderbird",
+    "postgresql": "PostgreSQL",
+    "apache": "Apache HTTP Server",
+    "nginx": "NGINX",
+    "winrar": "WinRAR",
+    "notepad": "Notepad++",
 }
 
 # Coincidencia exacta sobre el nombre normalizado. Nada de "contiene": "Chrome
@@ -29,6 +35,12 @@ _ALIAS = {
     "reader": ["adobe acrobat reader", "adobe acrobat reader dc", "adobe reader",
                "acrobat reader", "acrobat reader dc", "adobe acrobat (64-bit)",
                "adobe acrobat reader (64-bit)"],
+    "thunderbird": ["mozilla thunderbird", "thunderbird", "mozilla thunderbird esr"],
+    "postgresql": ["postgresql", "postgresql server"],
+    "apache": ["apache http server", "apache httpd"],
+    "nginx": ["nginx", "nginx open source"],
+    "winrar": ["winrar"],
+    "notepad": ["notepad++"],
 }
 _PAQUETE = {
     "firefox": "firefox", "firefox-esr": "firefox-esr",
@@ -38,7 +50,7 @@ _PAQUETE = {
 _INDICE = {alias: producto for producto, lista in _ALIAS.items() for alias in lista}
 
 # "(x64 es-AR)", "24.09 (x64)", " 2020" al final: no cambian qué programa es.
-_ARQUITECTURA = re.compile(r"\s*\((x64|x86|arm64|64-bit|32-bit)(\s+[a-z]{2}(-[a-z]{2})?)?\)", re.I)
+_ARQUITECTURA = re.compile(r"\s*\((x64|x86|arm64|64-bit|32-bit)(\s+(x64|x86|[a-z]{2}(-[a-z]{2})?))?\)", re.I)
 _VERSION_FINAL = re.compile(r"\s+\d+(\.\d+)+$")
 
 
@@ -48,6 +60,8 @@ def reconocer(nombre: str | None) -> Reconocido | None:
     limpio = " ".join(nombre.lower().split())
     if limpio not in _INDICE:
         limpio = _VERSION_FINAL.sub("", _ARQUITECTURA.sub("", limpio)).strip()
+        # El instalador de Windows se llama "PostgreSQL 17".
+        limpio = re.sub(r"^postgresql \d+$", "postgresql", limpio)
     producto = _INDICE.get(limpio)
     if producto is None:
         return None

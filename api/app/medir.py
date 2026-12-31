@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from app.busqueda import cargar_datos
+from app.catalogo import PRODUCTOS, reconocer
 from app.db import CENTRAL, motor
 from app.evaluacion import Programa, evaluar
 
@@ -47,16 +48,23 @@ def clasificar(esperado: str, obtenido: str) -> str:
 def main() -> None:
     casos = leer_casos()
     with motor(CENTRAL, "api").connect() as conexion:
-        datos = cargar_datos(conexion, {"chrome", "edge", "firefox", "7zip", "reader"})
+        datos = cargar_datos(conexion, set(PRODUCTOS))
     total = {"acierto": 0, "falso_positivo": 0, "falso_negativo": 0, "no_lo_se": 0}
+    por_programa: dict = {}
     for caso in casos:
+        que = reconocer(caso["programa"])
+        producto = que.producto if que else None
         obtenido = responder(caso, datos)
         tipo = clasificar(caso["esperado"], obtenido)
         total[tipo] += 1
+        if producto:
+            por_programa.setdefault(producto, dict.fromkeys(total, 0))[tipo] += 1
         if tipo != "acierto":
             print(f"{tipo:15} caso {caso['caso']}: {caso['programa']} {caso['version']} "
                   f"{caso['cve']} esperado={caso['esperado']} obtenido={obtenido}")
     print(f"Casos: {len(casos)}  " + "  ".join(f"{k}: {v}" for k, v in total.items()))
+    for producto, cuenta in sorted(por_programa.items()):
+        print(f"  {PRODUCTOS[producto]:22} " + "  ".join(f"{k}: {cuenta[k]}" for k in total))
     print("Fuentes: " + ", ".join(
         f"{f}={t:%Y-%m-%d %H:%M}" if t else f"{f}=nunca" for f, t in sorted(datos.fuentes.items())
     ))

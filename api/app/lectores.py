@@ -35,15 +35,47 @@ def _producto_cve(vendor: str, product: str) -> str | None:
         return "chrome"
     if product in ("7-zip", "7zip"):
         return "7zip"
+    if vendor in ("n/a", "postgresql", "the postgresql global development group") \
+            and product == "postgresql":
+        return "postgresql"
+    if vendor == "apache software foundation" and product == "apache http server":
+        return "apache"
+    if vendor in ("f5", "nginx") and product in ("nginx open source", "nginx"):
+        return "nginx"
+    if vendor in ("rarlab", "win.rar gmbh") and product == "winrar":
+        return "winrar"
+    if vendor == "notepad-plus-plus" and product in ("notepad-plus-plus", "notepad++"):
+        return "notepad"
     if vendor == "adobe" and (product.startswith("acrobat reader")
                               or product.startswith("acrobat and reader")):
         return "reader"
     return None
 
 
-def _reglas_de_version(v: dict, cve: str, producto: str, publicada) -> Regla:
+def _por_cambios(version: str | None, cambios, regla) -> list[Regla]:
+    """"Afectada desde X; corregida en 1.26.3 y en 1.27.4": un tramo por rama corregida."""
+    fijas = sorted(
+        {c for x in cambios or [] if x.get("status") == "unaffected"
+         and (c := _version(x.get("at"))) and re.fullmatch(r"\d+(\.\d+)+", c)},
+        key=lambda t: [int(p) for p in t.split(".")])
+    if not fijas or not version or not re.fullmatch(r"\d+(\.\d+)*", version):
+        return []
+    # El primer tramo arranca en la versión afectada; los demás, al empezar su rama.
+    desde = [version] + [f.rsplit(".", 1)[0] + ".0" for f in fijas[1:]]
+    return [regla("rango", desde=d, hasta=h) for d, h in zip(desde, fijas)]
+
+
+def _reglas_de_version(v: dict, cve: str, producto: str, publicada) -> list[Regla]:
     def regla(tipo, **campos):
         return Regla(cve, "cvelist", tipo, producto, publicada=publicada, **campos)
+
+    if v.get("lessThan") == "*" and (tramos := _por_cambios(
+            _version(v.get("version")), v.get("changes"), regla)):
+        return tramos
+    return [_una_regla(v, regla)]
+
+
+def _una_regla(v: dict, regla) -> Regla:
 
     version = _version(v.get("version"))
     menor, hasta = _version(v.get("lessThan")), _version(v.get("lessThanOrEqual"))
@@ -81,9 +113,8 @@ def leer_cve(registro: dict) -> tuple[str | None, list[Regla]]:
             if producto is None:
                 continue
             nuevas = [
-                _reglas_de_version(v, cve, producto, publicada)
-                for v in afectado.get("versions") or []
-                if v.get("status") == "affected"
+                r for v in afectado.get("versions") or [] if v.get("status") == "affected"
+                for r in _reglas_de_version(v, cve, producto, publicada)
             ]
             reglas += nuevas or [Regla(cve, "cvelist", "sin_dato", producto, publicada=publicada)]
     return cve, list(dict.fromkeys(reglas))
@@ -130,6 +161,7 @@ _CPE = {
     ("google", "chrome"): "chrome",
     ("adobe", "acrobat_reader"): "reader",
     ("adobe", "acrobat_reader_dc"): "reader",
+    ("rarlab", "winrar"): "winrar",
 }
 
 
@@ -216,6 +248,7 @@ def leer_msrc(documento: dict) -> list[Regla]:
 # ---------- Mozilla ----------
 
 _FIREFOX = re.compile(r"Firefox( ESR)? (\d+(?:\.\d+)*)")
+_THUNDERBIRD = re.compile(r"Thunderbird(?: ESR)? (\d+(?:\.\d+)*)")
 
 
 def leer_mozilla(aviso: dict) -> list[Regla]:
@@ -230,7 +263,15 @@ def leer_mozilla(aviso: dict) -> list[Regla]:
         if (m := _FIREFOX.fullmatch(str(texto).strip()))
     ]
     cves = [c for c in (aviso.get("advisories") or {}) if es_cve(c)]
+    # Thunderbird: cada versión mayor es su rama, como en las reglas "corregida" de Chrome.
+    correo = [
+        m[1] for texto in aviso.get("fixed_in") or []
+        if (m := _THUNDERBIRD.fullmatch(str(texto).strip()))
+    ]
     return [
+        Regla(cve, "mozilla", "corregida", "thunderbird", hasta=version, publicada=fecha)
+        for cve in cves for version in correo
+    ] + [
         Regla(cve, "mozilla", "corregida", "firefox", paquete=rama, hasta=version, publicada=fecha)
         for cve in cves for rama, version in corregidas
     ]
@@ -297,3 +338,112 @@ def leer_debian(seguimiento: dict) -> list[Regla]:
                     ecosistema=f"debian:{version}", hasta=corregida,
                 ))
     return reglas
+
+
+# ---------- Paquetes de las distribuciones (parches del sistema) ----------
+# Cada aviso: (ecosistema, paquete, cve) -> (versión que corrige o None, publicada).
+# Corregida "0" quiere decir "no afecta".
+
+_PAQUETE_VALIDO = re.compile(r"[A-Za-z0-9][A-Za-z0-9+._-]{0,199}")
+
+
+def sumar_avisos_ubuntu(registro: dict, avisos: dict) -> None:
+    cves = [c for c in registro.get("upstream") or [] if es_cve(c)]
+    if not cves or registro.get("withdrawn"):
+        return
+    publicada = (_texto(registro.get("published"), 40) or "")[:10] or None
+    for afectado in registro.get("affected") or []:
+        paquete = afectado.get("package") or {}
+        nombre = str(paquete.get("name"))
+        sistema = _UBUNTU.fullmatch(str(paquete.get("ecosystem")))
+        if not sistema or sistema[1] < "22.04" or not _PAQUETE_VALIDO.fullmatch(nombre):
+            continue
+        corregida = _texto(next(
+            (e["fixed"] for r in afectado.get("ranges") or [] for e in r.get("events") or []
+             if "fixed" in e), None))
+        clave = (f"ubuntu:{sistema[1]}", nombre, cves[0])
+        anterior = avisos.get(clave)
+        pro = str(paquete.get("ecosystem")).startswith("Ubuntu:Pro")
+        # La corrección del soporte estándar manda sobre la de Pro.
+        if anterior is None or (corregida and (anterior[0] is None or not pro)):
+            avisos[clave] = (corregida, publicada)
+
+
+def leer_avisos_debian(seguimiento: dict, desde_anio: str) -> list[tuple]:
+    avisos = []
+    for paquete, cves in seguimiento.items():
+        if not _PAQUETE_VALIDO.fullmatch(str(paquete)):
+            continue
+        for cve, datos in cves.items():
+            if not es_cve(cve) or cve[4:8] < desde_anio:
+                continue
+            for suite, version in SUITES_DEBIAN.items():
+                estado = (datos.get("releases") or {}).get(suite)
+                if not estado:
+                    continue
+                corregida = _texto(estado.get("fixed_version"))
+                if estado.get("status") == "resolved" and corregida:
+                    pass
+                elif estado.get("status") == "open":
+                    corregida = "0" if estado.get("urgency") == "unimportant" else None
+                else:
+                    continue
+                avisos.append((f"debian:{version}", paquete, cve, corregida, None))
+    return avisos
+
+
+_RHEL = re.compile(r"Red Hat:enterprise_linux:(8|9|10(?:\.\d)?)(?:::.*)?")
+
+
+def sumar_avisos_redhat(registro: dict, avisos: dict, desde: str) -> None:
+    publicada = (_texto(registro.get("published"), 40) or "")[:10]
+    if publicada < desde or registro.get("withdrawn"):
+        return
+    cves = [c for c in registro.get("upstream") or registro.get("related") or [] if es_cve(c)]
+    for afectado in registro.get("affected") or []:
+        paquete = afectado.get("package") or {}
+        nombre = str(paquete.get("name"))
+        sistema = _RHEL.fullmatch(str(paquete.get("ecosystem")))
+        if not sistema or not _PAQUETE_VALIDO.fullmatch(nombre):
+            continue
+        corregida = _texto(next(
+            (e["fixed"] for r in afectado.get("ranges") or [] for e in r.get("events") or []
+             if "fixed" in e), None))
+        if not corregida:
+            continue
+        for cve in cves:
+            clave = (f"rhel:{sistema[1]}", nombre, cve)
+            # Si hay varios avisos para lo mismo, la primera corrección.
+            if clave not in avisos or publicada < avisos[clave][1]:
+                avisos[clave] = (corregida, publicada)
+
+
+# ---------- Parches de Windows (MSRC) ----------
+
+_WINDOWS = re.compile(r"(Windows (?:10|11)|Windows Server)\b")
+_REVISION = re.compile(r"10\.0\.(\d{5})\.(\d{1,6})")
+
+
+def leer_msrc_windows(documento: dict) -> list[dict]:
+    """Por CVE, sistema y compilación: la revisión que lo corrige (la más alta publicada)."""
+    productos = {}
+    for p in (documento.get("ProductTree") or {}).get("FullProductName") or []:
+        if m := _WINDOWS.match(str(p.get("Value", ""))):
+            productos[p.get("ProductID")] = "windows server" if m[1] == "Windows Server" else "windows"
+    parches: dict = {}
+    for falla in documento.get("Vulnerability") or []:
+        cve = falla.get("CVE")
+        if not es_cve(cve):
+            continue
+        historia = falla.get("RevisionHistory") or [{}]
+        publicada = (_texto(historia[0].get("Date"), 40) or "")[:10] or None
+        for remedio in falla.get("Remediations") or []:
+            m = _REVISION.fullmatch(str(remedio.get("FixedBuild", "")).strip())
+            if not m:
+                continue
+            for producto in {productos[i] for i in remedio.get("ProductID") or [] if i in productos}:
+                clave = (cve, producto, int(m[1]))
+                if clave not in parches or int(m[2]) > parches[clave]["revision"]:
+                    parches[clave] = {"cve": cve, "producto": producto, "compilacion": int(m[1]),
+                                      "revision": int(m[2]), "publicada": publicada}
+    return list(parches.values())

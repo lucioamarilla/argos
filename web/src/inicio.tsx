@@ -59,7 +59,6 @@ export function Inicio({ empresa }: { empresa: string }) {
             <p className="suave">Les falta algún dato o tienen programas que Argos no puede evaluar. Entrá a cada uno para ver por qué.</p>
           </>}
           {r.sin_soporte > 0 && <p className="aviso">{equipos(r.sin_soporte)} con un sistema operativo sin soporte.</p>}
-          <p className="suave">Los parches del sistema operativo no se evalúan en esta versión.</p>
         </aside>
       </div>
     )}</Carga>

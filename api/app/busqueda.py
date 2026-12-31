@@ -38,8 +38,10 @@ def buscar(central: Connection, usuarios: Connection, empresa_id, cve: str) -> d
         "SELECT encontrada, datos, consultada FROM consultas_cve WHERE cve_id = :c AND vence > :a"
     ), {"c": cve, "a": ahora}).first()
     propias = central.execute(text(
-        "SELECT DISTINCT r.fuente_id, f.ultimo_exito FROM reglas r JOIN fuentes f USING (fuente_id)"
-        " WHERE r.cve_id = :c"
+        "SELECT fuente_id, ultimo_exito FROM fuentes WHERE fuente_id IN ("
+        "SELECT fuente_id FROM reglas WHERE cve_id = :c UNION "
+        "SELECT fuente_id FROM avisos_paquetes WHERE cve_id = :c UNION "
+        "SELECT 'msrc' FROM parches_windows WHERE cve_id = :c)"
     ), {"c": cve}).all()
     vigentes = sorted(f for f, t in propias if t and ahora - t <= VIGENCIA_FUENTE)
     if vigentes or (guardada and guardada.encontrada):

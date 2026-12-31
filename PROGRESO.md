@@ -2,7 +2,7 @@
 
 ## Estado
 **Fase 2 en curso. El usuario pidió (31/12/2026) seguir hasta el final sin frenar entre etapas.**
-Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 y 6 hechas.
+Fase 2: `docs/diseno/prompt-argos-fase2.md`. Etapas 5 a 8 hechas.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
@@ -10,6 +10,9 @@ el archivo es el cuerpo, `Content-Type: text/csv` o `application/json`).
 `identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;fecha_inventario`
 JSON (un equipo): `{"identificador","equipo","grupo","sistema","version_sistema","fecha_inventario",
 "programas":[{"programa","version","origen"}]}`. `fecha_inventario` es opcional.
+Ampliación de las etapas 7 y 8 (opcional, sin aprobar por el usuario): columna CSV `compilacion`
+(`10.0.<build>.<revisión>` de Windows) y, en JSON, `compilacion`, `kernel`, `kernel_paquete`,
+`paquetes` (`[[paquete, versión]]`) y `avisos`. Sin eso los parches del sistema quedan en "no lo sé".
 Repetir un equipo reemplaza su lista. Un equipo con error se rechaza entero. Una fila que no se puede
 atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.000 filas.
 
@@ -55,6 +58,33 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Sin "Marcar como corregida" (está en el diseño): pondría en verde una PC sin inventario que lo pruebe.
 - Las descripciones de las fallas quedan en inglés: no se usa modelo de lenguaje.
 
+## Etapa 7: script de inventario
+- `app/scripts/argos-inventario.sh` y `.ps1`, descargables desde "Cargar". No envían nada: escriben un JSON.
+- El de Linux se corrió en un Ubuntu 24.04 real (1488 paquetes, 82 programas, sin avisos).
+- **El de Windows no se probó** (no hay PowerShell acá): falta correrlo en una PC real y cargar el resultado.
+
+## Etapa 8: más programas y parches del sistema
+- Programas nuevos: Thunderbird, PostgreSQL, Apache HTTP Server, NGINX, WinRAR y Notepad++.
+  Con los anteriores son 11. Cada uno con 3 casos o más sacados del aviso oficial.
+- Sistemas (`app/sistema.py`): Windows 10, 11 y Server por número de revisión (MSRC); Ubuntu 22.04,
+  24.04 y 26.04, Debian 12 y 13, y Red Hat 8, 9 y 10 por paquetes, con el orden de dpkg o rpm.
+  En el kernel cuenta el que está en uso; si hay uno corregido sin usar, avisa que falta reiniciar.
+- Rocky, AlmaLinux y CentOS: el script junta sus paquetes, pero **no se evalúan** ("no lo sé").
+- 89 casos: 86 aciertos, 0 falsos negativos, 0 falsos positivos, 3 "no lo sé" (7-Zip 31 y 60, Firefox 69).
+  Los parches del sistema no tienen casos en esa planilla: se prueban con tests (`test_sistema.py`)
+  y con el inventario real; falta contrastarlos a mano contra avisos de cada distribución.
+- Lo que conviene saber:
+  - Una PC Ubuntu o Debian al día casi nunca sale verde: la distribución publica fallas sin corrección,
+    y cuentan. El inventario real dio 7645 (2 en KEV): 1120 con actualización, 442 solo con Ubuntu Pro,
+    6083 sin corrección. "Qué hacer" solo propone actualizar lo que tiene actualización.
+  - Red Hat nunca sale verde: la fuente cargada solo trae lo ya corregido.
+  - Office 2016, 2019 y 2021 quedan "no lo sé" avisando que terminó su soporte.
+  - La base de vulnerabilidades pasó a unos 410 MB.
+- Sin fuente comprobada, quedan en "no lo sé" (pendientes): .NET, MySQL, MariaDB, Tomcat, PHP, Docker,
+  Java, Microsoft Office, VLC, Zoom, Teams, TeamViewer, AnyDesk, ScreenConnect, VNC, LibreOffice,
+  SQL Server, Visual C++ Redistributable, Foxit, Exchange y SharePoint.
+- `python -m app.ficticios` ahora carga directo en la base y actualiza las empresas si ya existen.
+
 ## Decisiones
 - NVD completa rangos de 7-Zip y Reader (CVE List no alcanza: en CVE-2023-26369 solo declara Reader 20.x).
   En Chrome se ignoran los CVE que solo NVD le adjudica (incluye fallas de ChromeOS).
@@ -66,8 +96,7 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
 - Firefox/Reader: cada rama se evalúa por separado; una rama ESR cerrada no se da por buena.
 - Instalado en Linux sin origen (`fabricante`, `snap`, `flatpak`, `distro`) = "no lo sé".
 - Dependencia nueva: `pyyaml`, porque los avisos de Mozilla vienen en YAML.
-- La especificación manda sobre los diseños: sin login, usuarios, historial, reporte PDF, script,
-  WinRAR ni Red Hat; dice "No lo sé" y no "Faltan datos". Sí hay "¿Nos afecta?" y "Fuentes".
+- En la fase 1 la especificación dejaba afuera historial, login y otros que la fase 2 agrega. Dice "No lo sé" y no "Faltan datos". Sí hay "¿Nos afecta?" y "Fuentes".
 - Sin carga a mano de un equipo (el diseño la mostraba): se sube CSV o JSON.
 - Sin router ni librería de componentes; rutas con `#`. Dependencias fuera de la especificación:
   `@vitejs/plugin-react` (compilar JSX) y `@fontsource/*` (fuentes servidas localmente).

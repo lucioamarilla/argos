@@ -28,6 +28,14 @@ def api(conectar, monkeypatch):
     central.execute(text(
         "INSERT INTO reglas (fuente_id, lote, cve_id, tipo, producto, hasta) VALUES "
         "('cvelist', 'prueba', :c, 'rango', 'chrome', '120.0.0.10')"), {"c": CVE})
+    # Windows al día, para que las PC de prueba puedan quedar en verde.
+    central.execute(text(
+        "INSERT INTO fuentes (fuente_id, nombre, ultimo_exito) VALUES ('msrc', 'x', now()) "
+        "ON CONFLICT (fuente_id) DO UPDATE SET ultimo_exito = now()"))
+    central.execute(text("DELETE FROM parches_windows WHERE compilacion = 99999"))
+    central.execute(text(
+        "INSERT INTO parches_windows VALUES ('prueba', :c, 'windows', 99999, 100, current_date)"),
+        {"c": "CVE-1999-9998"})
 
     @contextmanager
     def transaccion(base):
@@ -49,7 +57,9 @@ def cargar(usuarios, *equipos):
         q = uuid.uuid4()
         ids.append(q)
         usuarios.execute(text(
-            "INSERT INTO equipos VALUES (:q, :e, :g, :i, :i, 'windows 11', '25H2')"),
+            "INSERT INTO equipos (equipo_id, empresa_id, grupo_id, identificador, nombre, sistema,"
+            " version_sistema, compilacion) VALUES (:q, :e, :g, :i, :i, 'windows 11', '25H2',"
+            " '10.0.99999.100')"),
             {"q": q, "e": e, "g": g, "i": f"pc-{n}"})
         for nombre, version in programas:
             usuarios.execute(text(
@@ -130,3 +140,38 @@ def test_resumen_de_empresa_y_que_actualizar(api):
 def test_un_host_ajeno_no_entra(api):
     cliente, _ = api
     assert cliente.get("/salud", headers={"host": "malo.example"}).status_code == 400
+
+
+def test_sin_datos_de_parches_la_pc_no_queda_en_verde(api):
+    cliente, usuarios = api
+    e, _, (q,) = cargar(usuarios, [AL_DIA])
+    assert cliente.get(f"/empresas/{e}/equipos/{q}").json()["estado"] == "sin_fallas_conocidas"
+    usuarios.execute(text("UPDATE equipos SET compilacion = NULL"))
+    pc = cliente.get(f"/empresas/{e}/equipos/{q}").json()
+    assert pc["estado"] == "no_lo_se" and "revisión" in pc["sistema"]["motivos"][0]
+    usuarios.execute(text("UPDATE equipos SET compilacion = '10.0.99999.99'"))
+    pc = cliente.get(f"/empresas/{e}/equipos/{q}").json()
+    assert pc["estado"] == "desactualizado"
+    assert pc["sistema"]["fallas"][0]["corrige"] == "10.0.99999.100"
+
+
+def test_la_ficha_del_cve_junta_reglas_paquetes_y_windows(api):
+    cliente, usuarios = api
+    with main.transaccion(CENTRAL) as central:
+        pass
+    central.execute(text(
+        "INSERT INTO fuentes (fuente_id, nombre) VALUES ('debian', 'x') ON CONFLICT DO NOTHING"))
+    central.execute(text(
+        "INSERT INTO reglas (fuente_id, lote, cve_id, tipo, producto, ecosistema, paquete, hasta) "
+        "VALUES ('debian', 'prueba', :c, 'rango', 'firefox', 'debian:12', 'firefox-esr', '1.0-1')"),
+        {"c": CVE})
+    central.execute(text(
+        "INSERT INTO avisos_paquetes VALUES ('debian', 'debian:12', 'openssl', :c, '3.0-2', NULL)"),
+        {"c": CVE})
+    central.execute(text(
+        "INSERT INTO parches_windows VALUES ('prueba', :c, 'windows', 99999, 100, NULL)"), {"c": CVE})
+    e, _, _ = cargar(usuarios, [VIEJO])
+    r = cliente.get(f"/empresas/{e}/cve/{CVE}")
+    assert r.status_code == 200
+    programas = " | ".join(c["programa"] for c in r.json()["ficha"]["correcciones"])
+    assert "Paquete openssl en Debian 12" in programas and "compilación 99999" in programas

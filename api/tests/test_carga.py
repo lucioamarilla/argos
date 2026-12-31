@@ -86,9 +86,9 @@ def subir(cliente, empresa, contenido, tipo="text/csv"):
 def test_repetir_un_equipo_lo_actualiza(api):
     cliente, usuarios = api
     e = cliente.post("/empresas", json={"nombre": "Prueba de carga"}).json()["empresa_id"]
-    primera = subir(cliente, e, csv(fila(), fila(programa="WinRAR"), fila("b", "PC-B"))).json()
+    primera = subir(cliente, e, csv(fila(), fila(programa="Programa raro"), fila("b", "PC-B"))).json()
     assert primera["equipos_creados"] == 2
-    assert primera["no_reconocidos"] == [{"nombre": "WinRAR", "instalaciones": 1}]
+    assert primera["no_reconocidos"] == [{"nombre": "Programa raro", "instalaciones": 1}]
     segunda = subir(cliente, e, equipo_json(), "application/json").json()
     assert (segunda["equipos_creados"], segunda["equipos_actualizados"]) == (0, 1)
     fijar_empresa(usuarios, e)
@@ -130,7 +130,7 @@ def test_el_listado_no_abre_nada_mas(conectar):
 def test_revisar_no_guarda(api):
     cliente, _ = api
     e = cliente.post("/empresas", json={"nombre": "Prueba de revisión"}).json()["empresa_id"]
-    archivo = csv(fila(programa="WinRAR"), fila(version=""), fila("b", "PC-B", version="x"))
+    archivo = csv(fila(programa="Programa raro"), fila(version=""), fila("b", "PC-B", version="x"))
     r = cliente.post(f"/empresas/{e}/carga?revisar=true", content=archivo,
                      headers={"content-type": "text/csv"}).json()
     assert (r["equipos"], r["equipos_nuevos"], r["avisos_total"]) == (2, 2, 3)

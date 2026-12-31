@@ -23,6 +23,15 @@ _WINDOWS_11 = {
 # Ubuntu publica solo mes y año: se toma el último día. Soporte estándar, sin Ubuntu Pro.
 _UBUNTU = {"18.04": date(2023, 5, 31), "20.04": date(2025, 5, 31), "22.04": date(2027, 5, 31),
            "24.04": date(2029, 5, 31), "26.04": date(2031, 5, 31)}
+# Fin del soporte extendido (seguridad), verificado en learn.microsoft.com/lifecycle.
+_SERVER = {"2012": date(2023, 10, 10), "2012 R2": date(2023, 10, 10), "2016": date(2027, 1, 12),
+           "2019": date(2029, 1, 9), "2022": date(2031, 10, 14), "2025": date(2034, 11, 14)}
+# Red Hat, fin de "Maintenance support". Rocky y Alma siguen las mismas fechas.
+_RHEL = {"7": date(2024, 6, 30), "8": date(2029, 5, 31), "9": date(2032, 5, 31),
+         "10": date(2035, 5, 31)}
+_CENTOS = {"7": date(2024, 6, 30)}
+# Office: aviso aunque no haya datos de sus fallas (learn.microsoft.com/lifecycle).
+OFFICE = {"2016": date(2025, 10, 14), "2019": date(2025, 10, 14), "2021": date(2026, 10, 13)}
 # Incluye LTS.
 _DEBIAN = {"10": date(2024, 6, 30), "11": date(2026, 8, 31), "12": date(2028, 6, 30),
            "13": date(2030, 6, 30)}
@@ -45,6 +54,12 @@ def soporte(sistema: str | None, version: str | None, hoy: date | None = None) -
         fines, aclaracion = (_UBUNTU[version[:5]],), " (sin contar Ubuntu Pro)"
     elif sistema == "debian" and version.split(".")[0] in _DEBIAN:
         fines = (_DEBIAN[version.split(".")[0]],)
+    elif sistema == "windows server" and version.upper() in _SERVER:
+        fines, aclaracion = (_SERVER[version.upper()],), " (salvo actualizaciones pagas ESU)"
+    elif sistema in ("rhel", "rocky", "almalinux") and version.split(".")[0] in _RHEL:
+        fines = (_RHEL[version.split(".")[0]],)
+    elif sistema == "centos" and version.split(".")[0] in _CENTOS:
+        fines = (_CENTOS[version.split(".")[0]],)
     if fines is None:
         return NO_SE, "No se reconoce el sistema o su versión"
     if hoy > max(fines):

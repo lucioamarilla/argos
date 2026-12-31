@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 
 from app import carga, consultas, reportes
+from app import empresas as empresas_db
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
 from app.lectores import es_cve
@@ -71,13 +72,6 @@ def _o_404(ficha: dict | None, que: str) -> dict:
     return ficha
 
 
-def _empresas(usuarios) -> list[dict]:
-    """Único lugar que ve más de una empresa: nombre e id, para elegir sin login."""
-    usuarios.execute(text("SELECT set_config('app.listar_empresas', 'si', true)"))
-    filas = usuarios.execute(text("SELECT empresa_id, nombre FROM empresas ORDER BY nombre"))
-    return [dict(f) for f in filas.mappings()]
-
-
 class EmpresaNueva(BaseModel):
     nombre: str = Field(min_length=1, max_length=128)
 
@@ -85,7 +79,7 @@ class EmpresaNueva(BaseModel):
 @app.get("/empresas")
 def empresas():
     with transaccion(USUARIOS) as usuarios:
-        return _empresas(usuarios)
+        return empresas_db.listar(usuarios)
 
 
 @app.post("/empresas", status_code=201)
@@ -94,12 +88,9 @@ def crear_empresa(nueva: EmpresaNueva):
     if not nombre or not nombre.isprintable():
         raise HTTPException(422, "Nombre no válido")
     with transaccion(USUARIOS) as usuarios:
-        if any(e["nombre"].lower() == nombre.lower() for e in _empresas(usuarios)):
+        if any(e["nombre"].lower() == nombre.lower() for e in empresas_db.listar(usuarios)):
             raise HTTPException(409, "Ya existe una empresa con ese nombre")
-        empresa_id = uuid.uuid4()
-        fijar_empresa(usuarios, empresa_id)
-        usuarios.execute(text("INSERT INTO empresas (empresa_id, nombre) VALUES (:e, :n)"),
-                         {"e": empresa_id, "n": nombre})
+        empresa_id = empresas_db.crear(usuarios, nombre)
     return {"empresa_id": empresa_id, "nombre": nombre}
 
 

@@ -1,4 +1,4 @@
-"""Cuatro empresas inventadas (10, 30, 50 y 100 PC) cargadas por la API.
+"""Cuatro empresas inventadas (10, 30, 50 y 100 PC).
 
     docker compose exec api python -m app.ficticios
 
@@ -8,9 +8,9 @@ mismo, y volver a correrlo actualiza en vez de duplicar.
 import hashlib
 import json
 import random
-import sys
-import time
-import urllib.request
+
+from app import carga, empresas
+from app.db import USUARIOS, fijar_empresa, motor
 
 SEMILLA = 2026
 EMPRESAS = {
@@ -20,7 +20,7 @@ EMPRESAS = {
     "Metalúrgica Tres Ríos (ficticia)": (100, ["Planta"]),
 }
 CABEZA = ("identificador;equipo;grupo;sistema;version_sistema;programa;version;origen;"
-          "fecha_inventario")
+          "fecha_inventario;compilacion")
 
 # programa -> (al día, atrasada, muy vieja)
 _WINDOWS = {
@@ -54,6 +54,27 @@ _LINUX = {
                                     "153.7.0esr-1~deb13u1"),
         ("7zip", "distro"): ("25.01+dfsg-1~deb13u1", "25.00+dfsg-1", "24.08+dfsg-1"),
     },
+}
+# Revisiones de Windows y paquetes reales: (al día, atrasada, muy vieja).
+_REVISIONES = {"25H2": ("26200", 10251, 9974, 9711), "24H2": ("26100", 10251, 9974, 9711),
+               "23H2": ("22631", 7711, 7517, 7219), "22H2": ("19045", 7943, 7807, 7663)}
+_PAQUETES = {
+    ("ubuntu", "24.04"): {
+        "openssl": ("3.0.13-0ubuntu3.18", "3.0.13-0ubuntu3.11", "3.0.13-0ubuntu3.6"),
+        "sudo": ("1.9.15p5-3ubuntu5.24.04.6", "1.9.15p5-3ubuntu5.24.04.3", "1.9.15p5-3ubuntu5.24.04.1"),
+        "openssh": ("1:9.6p1-3ubuntu13.20", "1:9.6p1-3ubuntu13.15", "1:9.6p1-3ubuntu13.8")},
+    ("ubuntu", "22.04"): {
+        "openssl": ("3.0.2-0ubuntu1.31", "3.0.2-0ubuntu1.23", "3.0.2-0ubuntu1.20"),
+        "sudo": ("1.9.9-1ubuntu2.9", "1.9.9-1ubuntu2.6", "1.9.9-1ubuntu2.5"),
+        "openssh": ("1:8.9p1-3ubuntu0.18", "1:8.9p1-3ubuntu0.14", "1:8.9p1-3ubuntu0.11")},
+    ("debian", "12"): {
+        "openssl": ("3.0.22-1~deb12u2", "3.0.19-1~deb12u2", "3.0.17-1~deb12u3"),
+        "sudo": ("1.9.13p3-1+deb12u4", "1.9.13p3-1+deb12u2", "1.9.13p3-1+deb12u2"),
+        "openssh": ("1:9.2p1-2+deb12u10", "1:9.2p1-2+deb12u8", "1:9.2p1-2+deb12u5")},
+    ("debian", "13"): {
+        "openssl": ("3.5.7-1~deb13u3", "3.5.5-1~deb13u2", "3.5.1-1+deb13u1"),
+        "sudo": ("1.9.16p2-3+deb13u8", "1.9.16p2-3+deb13u5", "1.9.16p2-3"),
+        "openssh": ("1:10.0p1-7+deb13u3", "1:10.0p1-7+deb13u1", "1:10.0p1-1")},
 }
 _DESCONOCIDOS = [("WinRAR", "7.01"), ("VLC media player", "3.0.21"), ("Slack", "4.41.105"),
                  ("Zoom Workplace", "6.3.0"), ("Notepad++", "8.7.1")]
@@ -94,6 +115,7 @@ def _programas(azar: random.Random, sistema: str, version_so: str) -> list[tuple
 def generar() -> dict[str, list[dict]]:
     """empresa -> equipos. Sin red ni reloj: depende solo de la semilla."""
     azar = random.Random(SEMILLA)
+    del_sistema = random.Random(SEMILLA + 1)   # aparte, para no cambiar los programas
     salida = {}
     for empresa, (cantidad, grupos) in EMPRESAS.items():
         equipos = []
@@ -108,7 +130,15 @@ def generar() -> dict[str, list[dict]]:
                     weights=(40, 15, 5, 12, 12, 6, 6, 4))[0]
                 programas = _programas(azar, sistema, version_so)
             grupo = grupos[n % len(grupos)]
-            equipos.append({
+            nivel = del_sistema.choices((0, 1, 2), weights=(60, 28, 12))[0]
+            extra = {"compilacion": ""}
+            if sistema.startswith("windows"):
+                build, *revisiones = _REVISIONES[version_so]
+                extra["compilacion"] = f"10.0.{build}.{revisiones[nivel]}"
+            elif (sistema, version_so) in _PAQUETES and n >= len(_DIFICILES):
+                extra["paquetes"] = [[p, v[nivel]]
+                                     for p, v in _PAQUETES[sistema, version_so].items()]
+            equipos.append(extra | {
                 "identificador": hashlib.sha256(f"{empresa}:{n}".encode()).hexdigest()[:32],
                 "equipo": f"{grupo[:3].upper()}-{n + 1:03}", "grupo": grupo,
                 "sistema": sistema, "version_sistema": version_so,
@@ -126,55 +156,30 @@ def a_csv(equipos: list[dict]) -> str:
         for p in e["programas"] or [{"programa": "", "version": "", "origen": ""}]:
             filas.append(";".join((
                 e["identificador"], e["equipo"], e["grupo"], e["sistema"], e["version_sistema"],
-                p["programa"], p["version"], p["origen"], e["fecha_inventario"])))
+                p["programa"], p["version"], p["origen"], e["fecha_inventario"],
+                e["compilacion"])))
     return "\n".join(filas) + "\n"
 
 
-def _pedir(base: str, ruta: str, cuerpo: str | None = None, tipo="application/json"):
-    pedido = urllib.request.Request(
-        base + ruta, data=None if cuerpo is None else cuerpo.encode(),
-        headers={"Content-Type": tipo} if cuerpo is not None else {})
-    with urllib.request.urlopen(pedido, timeout=60) as respuesta:
-        return json.load(respuesta)
-
-
-def _medir(base: str, ruta: str, veces: int = 5) -> tuple[float, float, dict]:
-    tiempos = []
-    for _ in range(veces):
-        inicio = time.perf_counter()
-        respuesta = _pedir(base, ruta)
-        tiempos.append(time.perf_counter() - inicio)
-    tiempos.sort()
-    return tiempos[veces // 2], tiempos[-1], respuesta
-
-
-def main(base: str = "http://127.0.0.1:8000") -> None:
-    existentes = {e["nombre"]: e["empresa_id"] for e in _pedir(base, "/empresas")}
-    ids = {}
+def main() -> None:
+    """Carga por el mismo camino que la interfaz, sin pasar por la red ni el login."""
+    api = motor(USUARIOS, "api")
     for empresa, equipos in generar().items():
-        ids[empresa] = existentes.get(empresa) or _pedir(
-            base, "/empresas", json.dumps({"nombre": empresa}))["empresa_id"]
-        ruta = f"/empresas/{ids[empresa]}/carga"
-        r = _pedir(base, ruta, a_csv(equipos), "text/csv")
-        # Un equipo repetido, subido aparte como JSON: tiene que actualizarse.
-        otra = _pedir(base, ruta, json.dumps(equipos[-1]))
-        print(f"{empresa}: {r['equipos_creados']} creados, {r['equipos_actualizados']} "
-              f"actualizados, {len(r['errores'])} errores, "
-              f"{len(r['no_reconocidos'])} programas no reconocidos; repetido: "
-              f"{otra['equipos_creados']} creados, {otra['equipos_actualizados']} actualizado")
-
-    # La empresa de 100 PC, todas en un grupo.
-    empresa = ids["Metalúrgica Tres Ríos (ficticia)"]
-    mediana, peor, r = _medir(base, f"/empresas/{empresa}/cve/CVE-2024-4671")
-    impacto = r["impacto"]
-    print(f"CVE-2024-4671 en 100 PC: mediana {mediana:.2f} s, peor {peor:.2f} s; "
-          f"afecta={impacto['afecta']}, {len(impacto['afectados'])} afectadas, "
-          f"{len(impacto['sin_confirmar'])} sin confirmar")
-    for grupo in _pedir(base, f"/empresas/{empresa}/grupos"):
-        mediana, peor, r = _medir(base, f"/empresas/{empresa}/grupos/{grupo['grupo_id']}")
-        print(f"Grupo {r['nombre']} ({r['equipos_total']} PC): mediana {mediana:.2f} s, "
-              f"peor {peor:.2f} s; {r['por_estado']}, sin soporte: {r['sin_soporte']}")
+        with api.begin() as c:
+            empresa_id = empresas.crear(c, empresa)
+        con_paquetes = [e for e in equipos if "paquetes" in e]
+        lecturas = [carga.leer_csv(a_csv([e for e in equipos if "paquetes" not in e]).encode())]
+        lecturas += [carga.leer_json(json.dumps(e).encode()) for e in con_paquetes]
+        creados = actualizados = errores = 0
+        with api.begin() as c:
+            fijar_empresa(c, empresa_id)
+            for lectura in lecturas:
+                r = carga.guardar(c, empresa_id, lectura)
+                creados += r["equipos_creados"]
+                actualizados += r["equipos_actualizados"]
+                errores += len(r["errores"])
+        print(f"{empresa}: {creados} creados, {actualizados} actualizados, {errores} errores")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:2])
+    main()
