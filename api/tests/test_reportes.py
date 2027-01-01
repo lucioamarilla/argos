@@ -90,6 +90,7 @@ def test_lo_que_viene_del_archivo_se_escapa_y_lo_desconocido_va_aparte(empresa):
         fijar_empresa(usuarios, uuid.UUID(empresa))
         datos = reportes.armar(central, usuarios, "equipos", None, datetime.now(timezone.utc))
     html = reportes.a_html(json.loads(json.dumps(datos, default=str)))
+    assert '<svg class="logo"' in html
     assert "<img" not in html and "&lt;img" in html and "&lt;b&gt;Grupo" in html
     assert "{{ 7*7 }}" in html
     assert datos["por_estado"]["no_lo_se"] == 1 and len(datos["sin_saber"]) == 1

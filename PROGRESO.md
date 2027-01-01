@@ -68,6 +68,8 @@ Se frena al final de cada etapa.
   pestañas y campo de código entran suaves. Propuesta sin hacer: que el ojo de la PC se abra al entrar.
 - Diseño: ojo en las claves, menú en el celular (cabecera de 61 px; eran unos 250), botón propio para
   elegir archivos, enlaces de la entrada más juntos y respuesta al pasar el mouse.
+- Reportes PDF: logo en el encabezado (SVG dentro de la plantilla) y tablas que ya no se pasan del margen.
+  Los reportes guardados antes no cambian.
 - 465 tests; recorrido en Chrome sin ventana a 1440 y 390 px, también la vista de solo lectura.
   Falta Firefox, Safari, arrastrar un archivo de verdad y mirar el visor de PDF con la CSP nueva.
 - Límite: si en otra pestaña entrás con otra cuenta, la primera puede mostrar un instante lo que ya
