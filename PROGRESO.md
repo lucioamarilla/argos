@@ -1,8 +1,9 @@
 # Progreso de Argos
 
 ## Estado
-**Fase 2 terminada (etapas 5 a 11), el 31/12/2026.** El usuario pidió seguir hasta el final sin frenar,
-así que ninguna etapa de la 7 en adelante está revisada por él.
+**Fase 2 terminada (etapas 5 a 11), el 31/12/2026.** El usuario pidió seguir hasta el final sin frenar.
+**Fase 3 aprobada (etapas 12 a 15 y la revisión del 31/12/2026).** Sigue el plan de producción:
+`docs/diseno/plan-produccion.md`.
 Cómo instalar y usar, límites y lo que falta antes de usarlo en serio: `README.md`.
 
 ## Fase 3
@@ -10,7 +11,11 @@ Plan: 12 registro con código por correo; 13 claves, códigos por correo y equip
 pt); 15 animaciones; 16 hosting gratis (Oracle Always Free + DuckDNS + Caddy; plan B, la PC con un túnel).
 Se frena al final de cada etapa.
 
-## Etapa 12: crear cuenta (terminada, falta que la apruebes)
+## Fase 4: producción
+Plan en `docs/diseno/plan-produccion.md` (etapas 16 a 22). Antes de arrancar, el usuario decide el modelo
+de entrega, el dominio, el marco legal, las PC de prueba y el destino de las copias.
+
+## Etapa 12: crear cuenta (aprobada)
 - El usuario descartó la aprobación por una cuenta central: **no hay revisor**.
 - `app/solicitudes.py`: datos → código de 6 dígitos (10 min, 5 intentos) → elegir clave (30 min) →
   empresa nueva con su administrador, ya adentro. Migraciones 0008 y 0009.
@@ -21,7 +26,7 @@ Se frena al final de cada etapa.
 - Falta: cuenta de envío real (usuario) para que los códigos lleguen a casillas de verdad.
 - Para el hosting: detrás de Caddy hay que leer la IP real, o el tope por IP es uno solo para todos.
 
-## Etapa 13: claves, códigos y equipos (terminada, falta que la apruebes)
+## Etapa 13: claves, códigos y equipos (aprobada)
 - Código por correo: navegador nuevo, clave olvidada, cambio de clave y de correo (`app/codigos.py`).
   Sin correo configurado no se piden. Navegador recordado 90 días en una cookie firmada.
 - Botón para ver la clave. Freno de intentos en la base (`app/frenos.py`, claves resumidas).
@@ -33,7 +38,7 @@ Se frena al final de cada etapa.
 - Envío real conectado con Gmail (argossupportit@gmail.com), que además es el contacto de soporte.
   La clave está solo en `.env`; se cambia con `sh conectar-gmail.sh`.
 
-## Etapa 14: español, inglés y portugués (terminada, falta que la apruebes)
+## Etapa 14: español, inglés y portugués (aprobada; traducciones pendientes de revisión nativa)
 - Selector en la entrada y en la cabecera; se guarda por cuenta (migración 0011) y en una cookie, que es
   la que lee la API para mensajes, correos y PDF. Sin librerías nuevas.
 - El texto en español es la clave: `api/app/textos.py` y `web/src/textos.ts`. Un texto nuevo va con
@@ -44,7 +49,7 @@ Se frena al final de cada etapa.
 - 457 tests; recorrido de las pantallas de administrador en los tres idiomas en una instalación aparte,
   sin errores de consola. No se recorrió la vista de solo lectura.
 
-## Etapa 15: animaciones (hecha, falta que la pruebes en tu navegador)
+## Etapa 15: animaciones (aprobada; probada solo en Chrome)
 - `web/src/transicion.ts`: fundido de 200 ms con View Transitions, sin librerías. Secciones, entrar y
   salir, y los pasos de registro, código, clave olvidada y revisión de carga.
 - Con movimiento reducido o sin soporte del navegador, cambia como antes.
@@ -56,7 +61,7 @@ Se frena al final de cada etapa.
   la vieja no se dibuja, la nueva aparece, sin animar tamaño ni posición, y `scrollbar-gutter: stable`.
   Para revisar animaciones hay que mirar fotogramas, no solo duraciones.
 
-## Revisión y arreglos del 31/12/2026 (terminado, falta que lo apruebes)
+## Revisión y arreglos del 31/12/2026 (aprobada)
 - Arreglado: con la API caída ya no muestra la entrada ni finge que saliste; una dirección mal formada no
   deja la página en blanco; cambiar de idioma conserva lo escrito; un `PATCH /usuarios/{id}` vacío da 422;
   `ARGOS_SECRETO` puesto en el `.env`; README al día.
@@ -75,7 +80,7 @@ Se frena al final de cada etapa.
 - Límite: si en otra pestaña entrás con otra cuenta, la primera puede mostrar un instante lo que ya
   había leído. Los avisos que ya están en pantalla no cambian de idioma.
 
-## Ocho programas más (31/12/2026, falta que lo apruebes)
+## Ocho programas más (31/12/2026, aprobada)
 - Zoom, TeamViewer, AnyDesk, LibreOffice, VLC, .NET Runtime, Java de Oracle, y Microsoft 365 y Office: 19 en total.
   Cada uno con 3 casos o más sacados a mano del aviso oficial (casos 90 a 129).
 - Fuentes nuevas: notas de seguridad de Office (compilación corregida de cada canal; MSRC no la da en todos
