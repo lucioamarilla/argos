@@ -264,3 +264,12 @@ administrador por empresa con `python -m app.cuentas crear-admin`.
 - `argos_sync` ve la cola de todas las empresas y solo cambia `estado` y `resuelta`.
 - `db/init.sh` corre solo con el volumen vacío (`docker compose down -v` borra los datos).
 - Sin modelos ORM por ahora.
+
+## Tinta líquida en las pantallas de entrada (hecha, falta que la apruebes)
+- `web/src/tinta.tsx` (adaptado de "Warp" de Paper Shaders, Apache-2.0) y `Portada` en `acceso.tsx`:
+  tinta turquesa a la izquierda en entrar, crear cuenta, olvidé mi clave y elegir la clave provisoria.
+  En el celular va arriba. Los formularios no cambian.
+- Sin Tailwind ni shadcn (el componente original no usa ninguno). Sin dependencias nuevas.
+- Probado en Chrome sin ventana: entrar, registro, olvidé (ancho) y registro a 390 px; la tinta se
+  mueve, con movimiento reducido queda fija y no se recrea al cambiar de pantalla.
+- Sin probar: la pantalla de clave provisoria, los pasos de código, Firefox y Safari.

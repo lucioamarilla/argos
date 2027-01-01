@@ -144,12 +144,24 @@ button.enlace { background: none; border: 0; padding: 0; color: var(--acento); f
 .idioma { font: inherit; font-size: .85rem; padding: .2rem .4rem; background: var(--fondo); color: var(--texto); }
 .idioma-entrada { display: flex; justify-content: flex-end; }
 
+/* Pantallas de entrada: la tinta a la izquierda, el formulario a la derecha. */
+main.entrada { max-width: none; padding: 0; }
+.portada { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); min-height: 100vh; min-height: 100dvh; }
+header + main .portada { min-height: calc(100dvh - 75px); }
+.portada-marca { position: relative; overflow: hidden; background: var(--superficie); }
+.tinta, .tinta canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.portada-marca p { position: absolute; left: 32px; bottom: 28px; margin: 0; font: 700 40px/1 'Bricolage Grotesque', sans-serif; text-shadow: 0 0 16px var(--superficie), 0 0 16px var(--superficie); }
+.portada-panel { display: flex; flex-direction: column; min-width: 0; padding: 24px 4vw 64px; }
+.portada-panel .acceso { width: 100%; margin-block: auto; }
+
 /* Cambio de pantalla: la pantalla nueva aparece en 200 ms. La vieja no se dibuja, para que no se
    superpongan ni pase por encima de la cabecera, y no se anima tamaño ni posición. La cabecera queda
    fuera para que sus enlaces respondan durante el fundido (lo que entra no recibe clics). */
 html { scrollbar-gutter: stable; }   /* la barra de desplazamiento no corre el contenido */
 :root { view-transition-name: none; }
 main { view-transition-name: contenido; }
+main.entrada { view-transition-name: none; }
+.portada-panel { view-transition-name: contenido; }
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*), ::view-transition-image-pair(*) { animation: none; }
 ::view-transition-old(*) { display: none; }
@@ -195,6 +207,8 @@ button.enlace:active:not(:disabled), nav a:active { color: var(--suave); }
 .menu { display: contents; }
 .menu-boton { display: none; }
 @media (max-width: 820px) {
+  .portada, header + main .portada { grid-template-columns: minmax(0, 1fr); grid-template-rows: 200px auto; align-content: start; }
+  .portada-marca p { left: 4vw; bottom: 16px; font-size: 32px; }
   header { padding: 8px 4vw; }
   .menu-boton { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; background: none; border: 0; color: var(--acento); cursor: pointer; }
   .menu { display: none; }

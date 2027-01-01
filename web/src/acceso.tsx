@@ -1,12 +1,23 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { pedir, usar, type Sesion } from './api'
 import { CampoCodigo, Clave, Logo } from './comunes'
 import { t } from './idioma'
+import { Tinta } from './tinta'
 import { transicion } from './transicion'
 
 const json = (method: string, cuerpo: object) =>
   ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) })
 type ConCodigo = Sesion | { codigo_requerido: true }
+
+/** La tinta a la izquierda y el formulario a la derecha. */
+export function Portada({ children }: { children: ReactNode }) {
+  return (
+    <div className="portada">
+      <div className="portada-marca"><Tinta /><p aria-hidden="true">argos</p></div>
+      <div className="portada-panel">{children}</div>
+    </div>
+  )
+}
 
 /** Un solo pedido a la vez y el error a la vista. */
 function usarEnvio() {

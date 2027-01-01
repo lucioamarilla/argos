@@ -7,7 +7,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import './estilos.css'
 import { fijarIdioma, idioma, SelectorIdioma, t, type Idioma } from './idioma'
 import { transicion } from './transicion'
-import { CambiarClave, CambiarCorreo, CrearCuenta, Entrar, Olvide } from './acceso'
+import { CambiarClave, CambiarCorreo, CrearCuenta, Entrar, Olvide, Portada } from './acceso'
 import { olvidar, pedir, type Fallo, type Sesion } from './api'
 import { Cargar } from './cargar'
 import { Logo } from './comunes'
@@ -116,7 +116,13 @@ function App() {
     <button className="boton" onClick={preguntar}>{t('Reintentar')}</button>
   </> : <p className="suave mirando" role="status">{t('Mirando…')}</p>}</main>
   const selector = <SelectorIdioma alElegir={elegirIdioma} />
-  if (sesion === null) return <main><div className="idioma-entrada">{selector}</div>{pagina === 'registro' ? <CrearCuenta alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : pagina === 'olvide' ? <Olvide alEntrar={(s) => { location.hash = ''; fijar(s) }} /> : <Entrar alEntrar={fijar} />}</main>
+  if (sesion === null) {
+    const entrar = (s: Sesion) => { location.hash = ''; fijar(s) }
+    return <main className="entrada"><Portada>
+      <div className="idioma-entrada">{selector}</div>
+      {pagina === 'registro' ? <CrearCuenta alEntrar={entrar} /> : pagina === 'olvide' ? <Olvide alEntrar={entrar} /> : <Entrar alEntrar={fijar} />}
+    </Portada></main>
+  }
 
   const admin = sesion.rol === 'administrador'
   const seccion = pagina === 'pc' ? 'grupos' : pagina
@@ -124,7 +130,7 @@ function App() {
     <a href={`#/${destino}`} aria-current={seccion === destino ? 'page' : undefined}>{texto}</a>
 
   function contenido() {
-    if (sesion!.debe_cambiar) return <CambiarClave provisoria alCambiar={fijar} />
+    if (sesion!.debe_cambiar) return <Portada><CambiarClave provisoria alCambiar={fijar} /></Portada>
     if (pagina === 'grupos') return detalle ? <Grupo key={detalle} grupo={detalle} /> : <Grupos />
     if (pagina === 'pc' && detalle) return <Pc key={detalle} equipo={detalle} puedeCargar={admin} />
     if (pagina === 'historial') return <Historial puedeCargar={admin} />
@@ -164,7 +170,7 @@ function App() {
           </div>
         </div>
       </header>
-      <main>
+      <main className={sesion.debe_cambiar ? 'entrada' : undefined}>
         {sinSalir && <p className="aviso" role="alert">{sinSalir} {t('No pude confirmar que la sesión se cerró.')}</p>}
         {contenido()}
       </main>
