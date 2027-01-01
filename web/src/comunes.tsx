@@ -90,10 +90,16 @@ export function AvisoFuentes({ fuentes }: { fuentes: Fuente[] }) {
 }
 
 export function Carga<T>({ de, children }:
-  { de: { datos?: T; error?: string }; children: (datos: T) => ReactNode }) {
+  { de: { datos?: T; error?: string; actualizando?: boolean }; children: (datos: T) => ReactNode }) {
+  // Funde solo si hubo que esperar; lo que ya estaba lo funde el cambio de pantalla.
+  const [espero] = useState(() => !de.datos && !de.error)
   if (de.error) return <p className="aviso" role="alert">{de.error} {t('No sé cómo están tus equipos.')}</p>
-  if (!de.datos) return <p className="suave" role="status">{t('Mirando…')}</p>
-  return <>{children(de.datos)}</>
+  if (!de.datos) return <p className="suave mirando" role="status">{t('Mirando…')}</p>
+  const contenido = children(de.datos)
+  return <>
+    {de.actualizando && <p className="actualizando" role="status">{t('Actualizando…')}</p>}
+    {espero ? <div className="entra">{contenido}</div> : contenido}
+  </>
 }
 
 export const fecha = (iso: string | null) =>

@@ -371,6 +371,9 @@ class Cambio(BaseModel):
 def cambiar(cuenta_id: uuid.UUID, cambio: Cambio, sesion: Sesion = Depends(administrador)):
     if cuenta_id == sesion.cuenta_id:
         raise HTTPException(422, tr("No podés cambiar tu propia cuenta: que lo haga otro administrador"))
+    # Sin nada que cambiar igual cerraría sus sesiones y anotaría que se desactivó.
+    if cambio.activa is None and not cambio.restablecer:
+        raise HTTPException(422, tr("No hay nada que cambiar"))
     provisoria = secrets.token_urlsafe(12) if cambio.restablecer else None
     with _transaccion() as usuarios:
         fijar_empresa(usuarios, sesion.empresa_id)

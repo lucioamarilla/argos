@@ -205,6 +205,9 @@ TEXTOS: dict[str, tuple[str, str]] = {
     'Ya hay una cuenta con ese correo':
         ('There is already an account with that email',
          'Já existe uma conta com esse e-mail'),
+    'No hay nada que cambiar':
+        ('There is nothing to change',
+         'Não há nada para alterar'),
     'El pedido es demasiado grande':
         ('The request is too large',
          'O pedido é grande demais'),

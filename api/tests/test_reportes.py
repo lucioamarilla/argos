@@ -71,6 +71,8 @@ def test_cada_reporte_se_guarda_y_se_descarga_igual(empresa, tipo, cliente_de):
     uno, otro = cliente.get(ruta), cliente.get(ruta)
     assert uno.content.startswith(b"%PDF") and uno.content == otro.content
     assert uno.headers["content-type"] == "application/pdf"
+    assert uno.headers["content-security-policy"] == "frame-ancestors 'self'"
+    assert uno.headers["x-frame-options"] == "SAMEORIGIN"
     assert [x["tipo"] for x in cliente.get(f"/empresas/{empresa}/reportes").json()] == [tipo]
 
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { t, type Idioma } from './idioma'
+import { idioma, t, type Idioma } from './idioma'
 
 export type Estado = 'alerta' | 'desactualizado' | 'no_lo_se' | 'sin_fallas_conocidas'
 export const ESTADOS: Estado[] = ['alerta', 'desactualizado', 'no_lo_se', 'sin_fallas_conocidas']
@@ -97,33 +97,62 @@ export type RespuestaCve = {
 // El comprobante contra CSRF vive solo en memoria; la sesión está en una cookie que no se puede leer.
 let csrf = ''
 
+/** `estado`: el status HTTP, o 0 si no hubo conexión. */
+export class Fallo extends Error {
+  estado: number
+  constructor(mensaje: string, estado: number) { super(mensaje); this.estado = estado }
+}
+
+// Lo ya leído, solo en memoria. La generación evita guardar respuestas pedidas antes de vaciarlo.
+const leido = new Map<string, unknown>()
+let generacion = 0
+export function olvidar() { leido.clear(); generacion++ }
+
 export async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
   let respuesta: Response
   try {
     respuesta = await fetch(ruta, { ...opciones, headers: { 'X-CSRF-Token': csrf, ...opciones?.headers } })
   } catch {
-    throw new Error(t('No se pudo conectar con Argos.'))
+    throw new Fallo(t('No se pudo conectar con Argos.'), 0)
   }
   const cuerpo = await respuesta.json().catch(() => null)
   if (respuesta.status === 401 && ruta !== '/sesion') dispatchEvent(new Event('sin-sesion'))
   if (cuerpo?.csrf) csrf = cuerpo.csrf
+  if (respuesta.ok && opciones?.method && opciones.method !== 'GET') olvidar()
   if (!respuesta.ok) {
     const detalle = cuerpo?.detail
-    throw new Error(typeof detalle === 'string' ? detalle : `Error ${respuesta.status}`)
+    throw new Fallo(typeof detalle === 'string' ? detalle : `Error ${respuesta.status}.`, respuesta.status)
   }
   return cuerpo as T
 }
 
-/** Lee una ruta. Al cambiar de ruta descarta lo anterior, para no mostrar datos de otra cosa. */
+// `?v=N` solo fuerza a releer: es la misma cosa.
+const base = (ruta: string) => ruta.replace(/\?v=\d+$/, '')
+type Lectura<T> = { clave: string; ruta: string; datos?: T; error?: string; fresco?: boolean }
+
+/** Lee una ruta. Mientras vuelve a pedirla muestra lo ya leído de esa misma ruta, marcado como
+    `actualizando`. Nunca datos de otra cosa, y si el pedido falla va el error y no lo viejo. */
 export function usar<T>(ruta: string) {
-  const [r, fijar] = useState<{ ruta: string; datos?: T; error?: string }>({ ruta })
+  const clave = `${idioma()} ${ruta}`
+  const [r, fijar] = useState<Lectura<T>>({ clave: '', ruta: '' })
+  // Al cambiar de idioma o releer sirve lo que estaba a la vista, para no desmontar formularios.
+  const previo = (v: Lectura<T>) => (leido.get(clave) as T | undefined) ?? (base(v.ruta) === base(ruta) ? v.datos : undefined)
   useEffect(() => {
     let vigente = true
+    const nacio = generacion
+    fijar((v) => ({ clave, ruta, datos: previo(v) }))
     pedir<T>(ruta).then(
-      (datos) => vigente && fijar({ ruta, datos }),
-      (e: Error) => vigente && fijar({ ruta, error: e.message }),
+      (datos) => {
+        if (nacio === generacion) leido.set(clave, datos)
+        if (vigente) fijar({ clave, ruta, datos, fresco: true })
+      },
+      (e: Error) => {
+        leido.delete(clave)
+        if (vigente) fijar({ clave, ruta, error: e.message, fresco: true })
+      },
     )
     return () => { vigente = false }
-  }, [ruta])
-  return r.ruta === ruta ? r : { ruta }
+  }, [clave])
+  const ahora: Lectura<T> = r.clave === clave ? r : { clave, ruta, datos: previo(r) }
+  return { datos: ahora.datos, error: ahora.error, actualizando: !ahora.fresco && ahora.datos !== undefined }
 }

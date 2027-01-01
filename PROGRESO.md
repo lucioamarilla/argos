@@ -56,20 +56,22 @@ Se frena al final de cada etapa.
   la vieja no se dibuja, la nueva aparece, sin animar tamaño ni posición, y `scrollbar-gutter: stable`.
   Para revisar animaciones hay que mirar fotogramas, no solo duraciones.
 
-## Revisión del 31/12/2026 (sin aprobar qué se arregla)
-- Hecho: el botón «Ver» de las claves es un ojo dentro del campo, tachado cuando la clave no se ve.
-- 457 tests; recorrido de administrador en una instalación aparte, a 1440 y 390 px, sin desbordes.
-- Encontrado y sin arreglar:
-  1. Con la API caída al abrir, muestra la entrada como si no hubiera sesión (`main.tsx`, `afuera`).
-  2. Una dirección mal formada (`#/cve/%E0%A4%A`) deja la página en blanco (`usarRuta`).
-  3. `PATCH /usuarios/{id}` vacío anota «Desactivó un usuario» y cierra sus sesiones. La web no lo manda.
-  4. `ARGOS_SECRETO` falta en el `.env`: cada reinicio cierra las sesiones y olvida los navegadores.
-  5. Cambiar de idioma borra lo escrito en un formulario (`<main key={lengua}>`).
-  6. Sin cabeceras de seguridad (CSP, X-Frame-Options, nosniff en la web). Hacer antes de la etapa 16.
-  7. El README todavía dice que faltan el registro de actividad y el freno en la base: ya están.
-- Animaciones: el fundido dura 200 ms, pero Inicio y Grupos tardan cerca de 1 s en traer datos. Se anima
-  «Mirando…» y el contenido aparece de golpe.
-- En el celular la cabecera ocupa unos 250 px de 844.
+## Revisión y arreglos del 31/12/2026 (terminado, falta que lo apruebes)
+- Arreglado: con la API caída ya no muestra la entrada ni finge que saliste; una dirección mal formada no
+  deja la página en blanco; cambiar de idioma conserva lo escrito; un `PATCH /usuarios/{id}` vacío da 422;
+  `ARGOS_SECRETO` puesto en el `.env`; README al día.
+- `api/app/cabeceras.py`: CSP, X-Frame-Options, nosniff y Referrer-Policy en todas las respuestas. HSTS
+  queda para el proxy de la etapa 16. Un recurso externo nuevo en la web hay que sumarlo a la CSP.
+- Lo leído queda en memoria (`usar`, en `web/src/api.ts`): al volver a una pantalla aparece al instante con
+  «Actualizando…». Si falla, va el error y no lo viejo. Se vacía al entrar, salir y guardar algo.
+- Animaciones: el contenido se funde al llegar, «Mirando…» aparece recién a los 150 ms, y desplegables,
+  pestañas y campo de código entran suaves. Propuesta sin hacer: que el ojo de la PC se abra al entrar.
+- Diseño: ojo en las claves, menú en el celular (cabecera de 61 px; eran unos 250), botón propio para
+  elegir archivos, enlaces de la entrada más juntos y respuesta al pasar el mouse.
+- 465 tests; recorrido en Chrome sin ventana a 1440 y 390 px, también la vista de solo lectura.
+  Falta Firefox, Safari, arrastrar un archivo de verdad y mirar el visor de PDF con la CSP nueva.
+- Límite: si en otra pestaña entrás con otra cuenta, la primera puede mostrar un instante lo que ya
+  había leído. Los avisos que ya están en pantalla no cambian de idioma.
 
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,

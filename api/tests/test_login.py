@@ -200,6 +200,18 @@ def test_desactivar_corta_la_sesion_y_no_se_puede_a_uno_mismo(empresa_confirmada
     assert r.status_code == 401
 
 
+@pytest.mark.parametrize("cuerpo", [{}, {"activa": None, "restablecer": False}])
+def test_un_cambio_vacio_no_toca_ni_anota_nada(empresa_confirmada, cuerpo):
+    e = empresa_confirmada()
+    admin, correo = entrar(nueva_cuenta(e)), nueva_cuenta(e, "lectura")
+    otra = entrar(correo)
+    cuenta = next(u["cuenta_id"] for u in admin.get("/usuarios").json() if u["correo"] == correo)
+    antes = admin.get("/actividad").json()
+    assert admin.patch(f"/usuarios/{cuenta}", json=cuerpo).status_code == 422
+    assert otra.get("/resumen").status_code == 200
+    assert admin.get("/actividad").json() == antes
+
+
 def test_el_freno_queda_en_la_base_y_vence():
     for _ in range(cuentas.INTENTOS):
         frenos.reservar("entrar", "a@prueba.test")

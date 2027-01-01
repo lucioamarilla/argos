@@ -309,4 +309,10 @@ export const TEXTOS = {
   "Reactivar": ["Reactivate", "Reativar"],
   "Administrador": ["Administrator", "Administrador"],
   "Solo lectura": ["Read-only", "Somente leitura"],
+  "Reintentar": ["Try again", "Tentar novamente"],
+  "No pude confirmar que la sesión se cerró.": ["I could not confirm that the session was closed.", "Não consegui confirmar que a sessão foi encerrada."],
+  "Actualizando…": ["Updating…", "Atualizando…"],
+  "Abrir menú": ["Open menu", "Abrir menu"],
+  "Cerrar menú": ["Close menu", "Fechar menu"],
+  "Elegir archivos": ["Choose files", "Escolher arquivos"],
 } satisfies Record<string, [string, string]>

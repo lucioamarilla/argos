@@ -18,6 +18,7 @@ from sqlalchemy import text
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import actividad, carga, codigos, consultas, historial, reportes, sesiones, solicitudes
+from app.cabeceras import CabecerasDeSeguridad
 from app.cuerpo import TopeDeCuerpo
 from app.busqueda import buscar
 from app.db import CENTRAL, USUARIOS, fijar_empresa, motor
@@ -36,6 +37,8 @@ app.add_middleware(TopeDeCuerpo)
 app.add_middleware(IdiomaDelPedido)
 # Que un nombre ajeno apuntado a 127.0.0.1 no llegue a la API desde el navegador.
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+# El último agregado es el más externo: alcanza también a lo que cortan los de arriba.
+app.add_middleware(CabecerasDeSeguridad)
 
 
 @cache

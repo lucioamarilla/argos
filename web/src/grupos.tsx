@@ -42,6 +42,9 @@ const COLUMNAS: [string, string][] = [
 export function Grupo({ grupo }: { grupo: string }) {
   const resumen = usar<ResumenGrupo>(`/grupos/${grupo}`)
   const [vista, ver] = useState<'equipo' | 'programa'>('equipo')
+  // El fundido es solo al tocar una pestaña, no al abrir la pantalla.
+  const [tocada, tocar] = useState(false)
+  const elegir = (v: 'equipo' | 'programa') => { if (v !== vista) { ver(v); tocar(true) } }
   const pc = (id: string) => `#/pc/${id}`
   return (
     <>
@@ -55,9 +58,10 @@ export function Grupo({ grupo }: { grupo: string }) {
           {r.sin_soporte > 0 && ` · ${t('{n} con sistema sin soporte', { n: r.sin_soporte })}`}</p>
         <AvisoFuentes fuentes={r.cobertura} />
         <div className="pestanas">
-          <button aria-pressed={vista === 'equipo'} onClick={() => ver('equipo')}>{t('Por equipo')}</button>
-          <button aria-pressed={vista === 'programa'} onClick={() => ver('programa')}>{t('Por programa')}</button>
+          <button aria-pressed={vista === 'equipo'} onClick={() => elegir('equipo')}>{t('Por equipo')}</button>
+          <button aria-pressed={vista === 'programa'} onClick={() => elegir('programa')}>{t('Por programa')}</button>
         </div>
+        <div key={vista} className={tocada ? 'entra' : undefined}>
         {vista === 'equipo' ? <>
           <ul className="grilla">
             {r.equipos.map((q) => (
@@ -105,6 +109,7 @@ export function Grupo({ grupo }: { grupo: string }) {
             </table>
           </div>
         )}
+        </div>
         <Leyenda />
       </>}</Carga>
     </>

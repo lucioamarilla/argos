@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { pedir, type Afectado, type RespuestaCve } from './api'
 import { Ojo, equipos, fecha } from './comunes'
-import { t } from './idioma'
+import { idioma, t } from './idioma'
 
 const INTENTOS = 20   // cada 3 segundos
 
@@ -77,11 +77,13 @@ function Respuesta({ r, agotado }: { r: RespuestaCve; agotado: boolean }) {
 export function Cve({ cve }: { cve?: string }) {
   const [texto, escribir] = useState(cve ?? '')
   const [vuelta, buscarDeNuevo] = useState(0)
-  const [estado, fijar] = useState<{ cve?: string; r?: RespuestaCve; error?: string; agotado?: boolean }>({})
+  const [estado, fijar] = useState<{ cve?: string; vuelta?: number; r?: RespuestaCve; error?: string; agotado?: boolean }>({})
+  const lengua = idioma()
 
+  useEffect(() => { escribir(cve ?? '') }, [cve])
   useEffect(() => {
-    escribir(cve ?? '')
-    fijar({ cve })
+    // Si solo cambió el idioma, la respuesta sigue a la vista mientras llega la traducida.
+    fijar((v) => v.cve === cve && v.vuelta === vuelta ? v : { cve, vuelta })
     if (!cve) return
     let vigente = true
     let reloj: number
@@ -91,14 +93,14 @@ export function Cve({ cve }: { cve?: string }) {
         if (!vigente) return
         const falta = r.estado === 'buscando' || !!r.falta_detalle
         const sigue = falta && ++intentos < INTENTOS
-        fijar({ cve, r, agotado: falta && !sigue })
+        fijar({ cve, vuelta, r, agotado: falta && !sigue })
         if (sigue) reloj = window.setTimeout(consultar, 3000)
       },
-      (e: Error) => vigente && fijar({ cve, error: e.message }),
+      (e: Error) => vigente && fijar({ cve, vuelta, error: e.message }),
     )
     consultar()
     return () => { vigente = false; clearTimeout(reloj) }
-  }, [cve, vuelta])
+  }, [cve, vuelta, lengua])
 
   function enviar(e: FormEvent) {
     e.preventDefault()
@@ -116,7 +118,7 @@ export function Cve({ cve }: { cve?: string }) {
         <button className="boton">{t('Buscar')}</button>
       </form>
       {estado.error && <p className="aviso" role="alert">{estado.error} {t('No sé si los afecta.')}</p>}
-      {estado.cve && !estado.r && !estado.error && <p className="suave" role="status">{t('Mirando…')}</p>}
+      {estado.cve && !estado.r && !estado.error && <p className="suave mirando" role="status">{t('Mirando…')}</p>}
       {estado.r && estado.cve === cve && <Respuesta r={estado.r} agotado={!!estado.agotado} />}
     </>
   )

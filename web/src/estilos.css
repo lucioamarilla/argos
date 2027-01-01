@@ -72,7 +72,6 @@ summary { cursor: pointer; }
 .pestanas button[aria-pressed=true] { color: var(--texto); border-color: var(--acento); }
 .grilla { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px; }
 .tarjeta { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 128px; border: 1px solid var(--borde); border-radius: 2px; color: var(--texto); text-decoration: none; font-size: 13px; }
-.tarjeta:hover { background: var(--superficie); }
 .borde-alerta { border-color: var(--alerta); background: #EF444418; }
 .borde-desactualizado { border-color: var(--desactualizado); }
 .borde-no_lo_se { border-color: var(--nose); }
@@ -156,3 +155,51 @@ main { view-transition-name: contenido; }
 ::view-transition-old(*) { display: none; }
 ::view-transition-new(*) { animation: aparecer 200ms ease-out both; mix-blend-mode: normal; }
 @keyframes aparecer { from { opacity: 0; } }
+
+/* Respuesta al puntero: solo cambia el color, y nada en lo deshabilitado. */
+.boton, button.enlace, nav a, .tarjeta, .fila-grupo, .grupo-corto { transition: color 120ms, background-color 120ms, border-color 120ms; }
+.boton:hover:not(:disabled) { background: color-mix(in srgb, var(--acento) 85%, var(--texto)); }
+.boton:active:not(:disabled) { background: color-mix(in srgb, var(--acento) 80%, var(--fondo)); }
+.boton.secundario:hover:not(:disabled), .tarjeta:hover, .fila-grupo:hover, .grupo-corto:hover { background: var(--superficie); }
+.boton.secundario:active:not(:disabled), .tarjeta:active, .fila-grupo:active, .grupo-corto:active { background: var(--borde); }
+button.enlace:hover:not(:disabled), nav a:hover { color: var(--texto); }
+button.enlace:active:not(:disabled), nav a:active { color: var(--suave); }
+
+.acceso p { margin: 0; }
+.enlaces { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+/* Oculto a la vista pero enfocable con el teclado. */
+.oculto { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+.soltar { position: relative; }
+.soltar:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 2px; }
+.soltar.encima { background: var(--superficie); }
+
+.actualizando { position: fixed; right: 12px; bottom: 12px; margin: 0; padding: 4px 10px; background: var(--superficie); border: 1px solid var(--borde); color: var(--suave); font-size: 13px; pointer-events: none; }
+/* La espera corta no llega a mostrar "Mirando…". */
+.mirando { animation: aparecer 200ms ease-out 150ms backwards; }
+.entra { animation: aparecer 200ms ease-out backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .mirando { animation-duration: 1ms; }
+  .entra { animation: none; }
+  .boton, button.enlace, nav a, .tarjeta, .fila-grupo, .grupo-corto { transition: none; }
+}
+@supports selector(::details-content) and (interpolate-size: allow-keywords) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root { interpolate-size: allow-keywords; }
+    details::details-content { height: 0; overflow: clip; overflow-clip-margin: 4px; transition: height 180ms ease-out, content-visibility 180ms allow-discrete; }
+    details[open]::details-content { height: auto; }
+  }
+}
+
+/* Celular: una sola fila; el resto va en el menú. En pantalla ancha el envoltorio no existe. */
+.menu { display: contents; }
+.menu-boton { display: none; }
+@media (max-width: 820px) {
+  header { padding: 8px 4vw; }
+  .menu-boton { display: grid; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; background: none; border: 0; color: var(--acento); cursor: pointer; }
+  .menu { display: none; }
+  .menu.abierto { display: flex; flex-direction: column; gap: 16px; width: 100%; padding-bottom: 8px; }
+  .menu nav { flex-direction: column; align-items: flex-start; }
+  .menu .derecha { flex-direction: column; align-items: flex-start; }
+  .menu .quien { text-align: left; }
+}

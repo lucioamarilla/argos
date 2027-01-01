@@ -74,7 +74,8 @@ cp .env.example .env
 ```
 
 Editá `.env`: poné cuatro claves propias (solo letras y números) y un `ARGOS_SECRETO` largo.
-`openssl rand -hex 24` genera una. Las claves de la base se fijan la primera vez: cambiarlas después
+`openssl rand -hex 24` genera una clave y `openssl rand -hex 32` el `ARGOS_SECRETO`. Sin este último,
+cada reinicio cierra las sesiones y olvida los navegadores. Las claves de la base se fijan la primera vez: cambiarlas después
 en `.env` no las cambia en la base.
 
 ```sh
@@ -137,6 +138,8 @@ Los correos se ven en <http://127.0.0.1:8025>.
 Con el correo configurado, Argos pide un código de 6 dígitos (10 minutos, un solo uso) al entrar desde
 un navegador nuevo, al recuperar o cambiar la clave y al cambiar el correo. Sin correo configurado no
 pide códigos, y «Olvidé mi contraseña» y el cambio de correo no están disponibles.
+
+Es un código por navegador nuevo, no un segundo factor completo: los navegadores recordados no lo piden.
 
 El navegador queda recordado 90 días. Sin `ARGOS_SECRETO` en `.env`, cada reinicio lo olvida.
 
@@ -267,8 +270,9 @@ Dentro de `api/app/`:
 - El historial anota al cargar equipos y al abrirlo después de una actualización de fuentes.
 - Probado con hasta 190 equipos. Cada pantalla vuelve a evaluar todo: con miles de equipos Linux va a
   ser lenta y gastar mucha memoria.
-- El tope de cuentas nuevas es por dirección de red y en memoria. Detrás de un proxy todos comparten la
-  misma dirección hasta que se configure.
+- El tope de cuentas nuevas y de recuperación de clave es por dirección de red y por correo, guardado en
+  la base. La entrada solo se frena por correo. Detrás de un proxy todos comparten la misma dirección
+  hasta que se configure.
 - Cualquiera que sepa tu correo puede bloquearte 15 minutos fallando la clave a propósito.
 - Un administrador puede enterarse de que un correo ya tiene cuenta en otra empresa.
 - Los reportes guardados no tienen tope ni se pueden borrar desde la interfaz. Borrar el último equipo
@@ -282,8 +286,9 @@ Con datos reales o fuera de esta máquina, falta como mínimo:
 - HTTPS con un proxy delante, `ARGOS_COOKIE_SEGURA=1`, `ARGOS_SECRETO` fijo y los nombres de host
   permitidos en `api/app/main.py`.
 - Copias automáticas y cifradas de la base, probando la restauración cada tanto.
-- Freno de intentos que sobreviva a un reinicio y por dirección de red, y segundo factor.
-- Registro de accesos y de cambios (quién cargó o borró qué).
+- Freno de intentos por dirección de red en la entrada (hoy solo frena por correo), y segundo factor
+  completo (hoy el código solo se pide en navegadores nuevos).
+- Registro de accesos: los cambios ya quedan en «Usuarios», pero los ingresos no se anotan.
 - Cómo borrar los datos de una empresa a pedido (hoy es a mano en la base) y acuerdo sobre qué se
   guarda y por cuánto tiempo.
 - Actualizar las imágenes y dependencias con regularidad, y una revisión de seguridad externa.

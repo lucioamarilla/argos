@@ -29,6 +29,7 @@ export function Cargar({ empresa }: { empresa: string }) {
   const [listo, fijarListo] = useState<Cargado>()
   const [error, fijarError] = useState('')
   const [ocupado, ocupar] = useState(false)
+  const [encima, marcar] = useState(false)
   const revision = archivos.length ? juntar(archivos) : undefined
 
   const enviar = <T,>(f: File, revisar: boolean) =>
@@ -75,7 +76,10 @@ export function Cargar({ empresa }: { empresa: string }) {
     }
   }
 
-  const soltar = (e: DragEvent) => { e.preventDefault(); revisarArchivos([...e.dataTransfer.files]) }
+  const soltar = (e: DragEvent) => { e.preventDefault(); marcar(false); revisarArchivos([...e.dataTransfer.files]) }
+  const arrastrar = (e: DragEvent) => { e.preventDefault(); marcar(e.dataTransfer.types.includes('Files')) }
+  // Pasar sobre un hijo de la zona también dispara dragleave.
+  const salir = (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) marcar(false) }
 
   return (
     <>
@@ -91,12 +95,13 @@ export function Cargar({ empresa }: { empresa: string }) {
       </>}
 
       {!revision && <>
-        <label className="soltar" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
+        <label className={encima ? 'soltar encima' : 'soltar'} onDragEnter={arrastrar} onDragOver={arrastrar} onDragLeave={salir} onDrop={soltar}>
           <Ojo estado="no_lo_se" ancho={90} />
           <strong>{t('Soltá acá tus archivos CSV o JSON')}</strong>
           <span className="suave">{t('o elegilo desde tu computadora')}</span>
-          <input type="file" multiple accept=".csv,.json,text/csv,application/json"
+          <input className="oculto" type="file" multiple accept=".csv,.json,text/csv,application/json"
             onChange={(e) => { revisarArchivos([...(e.target.files ?? [])]); e.target.value = '' }} />
+          <span className="boton secundario">{t('Elegir archivos')}</span>
         </label>
         <h2>{t('Que cada PC arme su archivo')}</h2>
         <p>{t('El script solo lee, no instala nada y no usa la red. Podés abrirlo y leerlo antes de correrlo.')}</p>

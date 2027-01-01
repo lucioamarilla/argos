@@ -54,8 +54,10 @@ export function Entrar({ alEntrar }: { alEntrar: (s: Sesion) => void }) {
       {aviso && <p className="aviso" role="alert">{aviso}</p>}
       {pideCodigo ? <button type="button" className="enlace" onClick={() => transicion(() => { pedirlo(false); escribirCodigo('') })}>{t('Volver')}</button> : <>
         {registro.datos?.disponible && <>
-          <p><a href="#/olvide">{t('Olvidé mi contraseña')}</a></p>
-          <p><a href="#/registro">{t('Crear una cuenta para mi empresa')}</a></p>
+          <div className="enlaces">
+            <a href="#/olvide">{t('Olvidé mi contraseña')}</a>
+            <a href="#/registro">{t('Crear una cuenta para mi empresa')}</a>
+          </div>
         </>}
         <p className="suave">{t('¿Tu empresa ya usa Argos? Pedí la cuenta a su administrador.')}</p>
         {registro.datos?.soporte && <p className="suave">{t('Soporte')}: <a href={`mailto:${registro.datos.soporte}`}>{registro.datos.soporte}</a></p>}
@@ -118,7 +120,7 @@ export function CambiarClave({ provisoria, alCambiar }: { provisoria: boolean; a
       <Clave etiqueta={t('Clave actual')} valor={actual} alEscribir={escribirActual} />
       <Clave etiqueta={t('Clave nueva (mínimo 12 caracteres)')} valor={nueva} alEscribir={escribirNueva} nueva />
       <Clave etiqueta={t('Repetila')} valor={otra} alEscribir={escribirOtra} nueva />
-      {pideCodigo && <CampoCodigo valor={codigo} alEscribir={escribirCodigo} />}
+      {pideCodigo && <div className="entra"><CampoCodigo valor={codigo} alEscribir={escribirCodigo} /></div>}
       <button className="boton" disabled={esperando}>{pideCodigo ? t('Confirmar') : t('Guardar')}</button>
       {aviso && <p className="aviso" role="status">{aviso}</p>}
     </form>
@@ -145,7 +147,7 @@ export function CambiarCorreo({ actual, alCambiar }: { actual: string; alCambiar
     <form className="acceso" onSubmit={(e) => hacer(e, guardar)}>
       <h2>{t('Cambiar mi correo')}</h2>
       <p className="suave">{t('Hoy entrás con {correo}.', { correo: actual })}</p>
-      {pideCodigo ? <CampoCodigo valor={codigo} alEscribir={escribirCodigo} /> : <>
+      {pideCodigo ? <div className="entra"><CampoCodigo valor={codigo} alEscribir={escribirCodigo} /></div> : <>
         <label>{t('Correo nuevo')}<input type="email" required maxLength={256} value={correo} onChange={(e) => escribirCorreo(e.target.value)} /></label>
         <Clave etiqueta={t('Tu clave')} valor={clave} alEscribir={escribirClave} />
       </>}
