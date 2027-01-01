@@ -1,8 +1,11 @@
 """Convierte lo que publica cada fuente en reglas. No toca la red ni la base."""
+import html
 import re
-from datetime import datetime
+from dataclasses import replace
+from datetime import date, datetime
 
-from app.evaluacion import Regla
+from app import versiones
+from app.evaluacion import CON_SISTEMA, Regla
 
 _CVE = re.compile(r"CVE-\d{4}-\d{4,7}")
 _NO_ES_VERSION = {"", "0", "*", "-", "n/a", "unspecified", "unknown"}
@@ -49,7 +52,93 @@ def _producto_cve(vendor: str, product: str) -> str | None:
     if vendor == "adobe" and (product.startswith("acrobat reader")
                               or product.startswith("acrobat and reader")):
         return "reader"
+    if vendor.startswith("zoom ") or (vendor == "n/a" and product.startswith("zoom ")):
+        # Rooms, VDI, los SDK y los servidores son otros programas.
+        if re.match(r"zoom (workplace|clients?|desktop client|for windows client|apps)\b", product) \
+                and not re.search(r"\bvdi\b|plugin|\bfor (android|ios|macos)$", product.split(",")[0]):
+            return "zoom"
+        return None
+    if vendor == "teamviewer" and re.match(
+            r"(remote )?(full client|host)\b|remote( client| \((full client|host)\))?$|teamviewer$", product):
+        return "teamviewer"
+    if vendor == "anydesk" and product == "anydesk":
+        return "anydesk"
+    if vendor == "the document foundation" and product == "libreoffice":
+        return "libreoffice"
+    if vendor == "videolan" and product in ("vlc", "vlc media player"):
+        return "vlc"
+    if vendor == "microsoft" and re.match(r"\.net (core )?\d", product):
+        return "dotnet"
+    if vendor == "oracle corporation" and "java se" in product:
+        return "java"
     return None
+
+
+def _sistemas(*textos) -> list[str | None]:
+    """Para qué sistema es la regla: [None] si no lo dice, [] si es solo de otros."""
+    junto = " ".join(str(t) for t in textos).lower()
+    propios = [s for s in ("windows", "linux") if s in junto]
+    if propios:
+        return [None] if len(propios) == 2 else propios
+    return [] if re.search(r"mac ?os|\bios\b|ipados|android", junto) else [None]
+
+
+def _reglas_java(v: dict, regla) -> list[Regla]:
+    """Oracle nombra la última versión afectada de cada rama; las anteriores también lo están."""
+    texto = _texto(v.get("version")) or ""
+    if ":" in texto:
+        de, texto = texto.split(":", 1)
+        if "java se" not in de.lower():
+            return []           # GraalVM
+    if texto.endswith("-perf"):
+        return []               # paquete pago aparte, con su propia numeración
+    tope = versiones.java(texto)
+    if tope is None:
+        return [regla("sin_dato")]
+    return [regla("rango", desde=tope.split(".")[0], hasta=tope, hasta_incluye=True)]
+
+
+def _reglas_dotnet(v: dict, product: str, regla) -> list[Regla]:
+    rama = re.search(r"\d+\.\d+", product)[0]
+    menor, hasta = _version(v.get("lessThan")), _version(v.get("lessThanOrEqual"))
+    # "11.0.0-rc.2" o "11.0 RC1": se corrigió antes de la versión final.
+    if menor and re.match(re.escape(rama) + r"(\.\d+)?(-| RC)", menor):
+        menor = rama + ".0"
+    tope = menor or hasta
+    # "9.0.319" es numeración del SDK: no dice cuál runtime lo corrige.
+    if not tope or not re.fullmatch(r"\d+\.\d+\.\d{1,2}", tope):
+        if not tope or not re.fullmatch(re.escape(rama) + r"\.0", tope):
+            return [regla("sin_dato", desde=rama)]
+    return [regla("rango", desde=rama, hasta=tope, hasta_incluye=menor is None)]
+
+
+def _reglas_con_sistema(v: dict, producto: str, product: str, plataformas, regla) -> list[Regla]:
+    crudo = f"{v.get('version')} {v.get('lessThan')} {v.get('lessThanOrEqual')}"
+    # Lo más específico manda: lo que dice la versión, el nombre del producto, la lista.
+    for textos in ((crudo,), (product,), tuple(plataformas or [])):
+        sistemas = _sistemas(*textos)
+        if sistemas != [None]:
+            break
+    if not sistemas:
+        return []
+    if producto == "java":
+        nuevas = _reglas_java(v, regla)
+    elif producto == "dotnet":
+        nuevas = _reglas_dotnet(v, product, regla)
+    else:
+        if producto == "libreoffice":      # escribieron "7-1" por "7.1"
+            v = v | {"version": re.sub(r"^(\d+)-(\d+)$", r"\1.\2", str(v.get("version")))}
+        nuevas = [_una_regla(v, regla)]
+        if producto == "libreoffice":
+            nuevas = [_sin_prueba(r) for r in nuevas]
+    return [replace(r, paquete=s) for r in nuevas for s in sistemas]
+
+
+def _sin_prueba(r: Regla) -> Regla:
+    """LibreOffice 7.6.7.1 y 7.6.7.2 son pruebas de la 7.6.7: se compara con tres números."""
+    def corto(t):
+        return ".".join(t.split(".")[:3]) if t else t
+    return replace(r, desde=corto(r.desde), hasta=corto(r.hasta))
 
 
 def _por_cambios(version: str | None, cambios, regla) -> list[Regla]:
@@ -79,15 +168,20 @@ def _una_regla(v: dict, regla) -> Regla:
 
     version = _version(v.get("version"))
     menor, hasta = _version(v.get("lessThan")), _version(v.get("lessThanOrEqual"))
+    if menor:
+        menor = re.sub(r"^<\s*", "", menor)     # LibreOffice: lessThan "< 26.2.7"
     if menor or hasta:
         tope = menor or hasta
+        # Zoom: lessThan "see references".
+        if not re.search(r"\d", tope):
+            return regla("sin_dato")
         # Chrome publica version == lessThan: es "todo lo anterior".
         desde = version if version != tope else None
         if desde and not re.fullmatch(r"[\d.]+", desde):
             desde = None
         return regla("rango", desde=desde, hasta=tope, hasta_incluye=menor is None)
     if version:
-        if m := re.fullmatch(r"(?:prior to|before|<)\s*([\d.]+)", version, re.I):
+        if m := re.fullmatch(r"(?:prior to|before|<)\s*(?:version\s*)?([\d.]+)", version, re.I):
             return regla("rango", hasta=m[1])
         if re.fullmatch(r"[\d.]+", version):
             return regla("exacta", desde=version)
@@ -111,6 +205,17 @@ def leer_cve(registro: dict) -> tuple[str | None, list[Regla]]:
                 str(afectado.get("vendor", "")), str(afectado.get("product", ""))
             )
             if producto is None:
+                continue
+            if producto in CON_SISTEMA:
+                def regla(tipo, **campos):
+                    return Regla(cve, "cvelist", tipo, producto, publicada=publicada, **campos)
+
+                versiones_afectadas = [v for v in afectado.get("versions") or []
+                                       if v.get("status") == "affected"]
+                for v in versiones_afectadas or [{}]:
+                    reglas += _reglas_con_sistema(
+                        v, producto, str(afectado.get("product", "")).lower().strip(),
+                        afectado.get("platforms"), regla)
                 continue
             nuevas = [
                 r for v in afectado.get("versions") or [] if v.get("status") == "affected"
@@ -162,6 +267,17 @@ _CPE = {
     ("adobe", "acrobat_reader"): "reader",
     ("adobe", "acrobat_reader_dc"): "reader",
     ("rarlab", "winrar"): "winrar",
+    ("zoom", "zoom"): "zoom",
+    ("zoom", "meetings"): "zoom",
+    ("zoom", "workplace"): "zoom",
+    ("zoom", "workplace_desktop"): "zoom",
+    ("teamviewer", "teamviewer"): "teamviewer",
+    ("teamviewer", "remote"): "teamviewer",
+    ("teamviewer", "full_client"): "teamviewer",
+    ("teamviewer", "host"): "teamviewer",
+    ("anydesk", "anydesk"): "anydesk",
+    ("libreoffice", "libreoffice"): "libreoffice",
+    ("videolan", "vlc_media_player"): "vlc",
 }
 
 
@@ -182,7 +298,15 @@ def leer_nvd(respuesta: dict) -> list[Regla]:
                     if producto is None:
                         continue
                     rama = partes[9] if partes[9] in ("classic", "continuous") else None
+                    if producto in CON_SISTEMA:
+                        if partes[10] not in ("*", "-", "windows", "linux", "linux_kernel"):
+                            continue        # macos, iphone_os, android
+                        rama = partes[10].removesuffix("_kernel") if partes[10] not in "*-" else None
                     comun = dict(producto=producto, paquete=rama, publicada=publicada)
+                    if producto in CON_SISTEMA and partes[5] == "-":
+                        # "-" es "no se sabe cuál", no "todas".
+                        reglas.append(Regla(cve["id"], "nvd", "sin_dato", **comun))
+                        continue
                     desde = _version(match.get("versionStartIncluding")
                                      or match.get("versionStartExcluding"))
                     menor = _version(match.get("versionEndExcluding"))
@@ -195,7 +319,111 @@ def leer_nvd(respuesta: dict) -> list[Regla]:
                         reglas.append(Regla(cve["id"], "nvd", "exacta", desde=exacta, **comun))
                     else:
                         reglas.append(Regla(cve["id"], "nvd", "rango", **comun))
-    return list(dict.fromkeys(reglas))
+    return list(dict.fromkeys(_sin_prueba(r) if r.producto == "libreoffice" else r for r in reglas))
+
+
+# ---------- Microsoft 365 y Office ----------
+
+_MES = {m: i for i, m in enumerate(
+    "January February March April May June July August September October November December".split(), 1)}
+_SECCION_OFFICE = re.compile(
+    r"<h2[^>]*>\s*(" + "|".join(_MES) + r")\s+(\d{1,2}),\s+(20\d\d)\s*</h2>")
+_COMPILACION_OFFICE = re.compile(
+    r"(Volume Licensed)?:\s+Version\s+(\d{4})\s+\(Build\s+(\d{5}\.\d{4,5})\)")
+
+
+def leer_office(pagina: str) -> list[Regla]:
+    """Notas de seguridad de Office: por fecha, la compilación corregida de cada canal y sus CVE.
+
+    `paquete` es la línea: "2611", o "2108 volumen" para la edición por volumen, que puede
+    cambiar de número de compilación (14332 -> 14334) sin cambiar de versión.
+    """
+    trozos = _SECCION_OFFICE.split(pagina)
+    secciones = sorted(
+        (date(int(anio), _MES[mes], int(dia)).isoformat(), cuerpo)
+        for mes, dia, anio, cuerpo in zip(*[iter(trozos[1:])] * 4))
+    por_cve: dict[str, tuple[str, dict[str, set[str]]]] = {}
+    for fecha, cuerpo in secciones:
+        fijas: dict[str, set[str]] = {}
+        for volumen, version, compilacion in _COMPILACION_OFFICE.findall(cuerpo):
+            fijas.setdefault(version + (" volumen" if volumen else ""), set()).add(compilacion)
+        for cve in set(_CVE.findall(cuerpo)):
+            # Si se corrigió dos veces, en cada línea vale la última corrección.
+            por_cve.setdefault(cve, (fecha, {}))[1].update(fijas)
+    reglas = []
+    for cve, (fecha, lineas) in sorted(por_cve.items()):
+        reglas += [Regla(cve, "office", "corregida", "office", paquete=linea, hasta=f"16.0.{f}",
+                         publicada=fecha) for linea, fijas in lineas.items() for f in sorted(fijas)] \
+            or [Regla(cve, "office", "sin_dato", "office", publicada=fecha)]
+    return reglas
+
+
+# ---------- .NET: qué versión publicada corrige cada CVE ----------
+
+def leer_dotnet(rama: dict) -> list[Regla]:
+    """El releases.json de una rama. Resuelve los avisos que solo dan la versión del SDK."""
+    ultimas: dict[str, Regla] = {}
+    for p in sorted(rama.get("releases") or [], key=lambda p: str(p.get("release-date"))):
+        version = str((p.get("runtime") or {}).get("version") or "").split("-")[0]
+        fecha = (_texto(p.get("release-date"), 40) or "")[:10] or None
+        if not re.fullmatch(r"\d+\.\d+\.\d{1,2}", version):
+            continue
+        for c in p.get("cve-list") or []:
+            if es_cve(c.get("cve-id")):
+                ultimas[c["cve-id"]] = Regla(
+                    c["cve-id"], "dotnet", "corregida", "dotnet",
+                    desde=version.rsplit(".", 1)[0], hasta=version, publicada=fecha)
+    return list(ultimas.values())
+
+
+# ---------- Boletines de Zoom ----------
+
+_ZOOM_NUESTRO = re.compile(
+    r"Zoom (Workplace|Desktop Client|Client for Meetings|Clients?)( Desktop App| Apps?)?"
+    r"( for [A-Za-z]+| all supported platforms)?\b(?! (VDI|SDK|Rooms))", re.I)
+
+
+def boletines_zoom(pagina: str) -> list[str]:
+    return sorted(set(re.findall(r"ZSB-\d{5}", pagina)))
+
+
+def leer_zoom(pagina: str) -> list[Regla]:
+    """Un boletín. Lo que no está en "Affected Products" no está afectado."""
+    texto = re.sub(r"<(script|style)\b.*?</\1>", "", pagina, flags=re.S)
+    texto = html.unescape(re.sub(r"<[^>]+>", "\n", texto)).replace("\xa0", " ")
+    cve = _CVE.search(texto)
+    zona = re.search(r"Affected Products:?(.*?)\n\s*(?:Source|Revision)\b", texto, re.S)
+    fecha = re.findall(r"\b(\d\d)/(\d\d)/(20\d\d)\b", texto[zona.end():] if zona else "")
+    if not cve or not zona or not fecha:
+        raise ValueError("No se pudo leer un boletín de Zoom")
+    publicada = min(f"{a}-{m}-{d}" for m, d, a in fecha)
+    reglas: dict[str, list[Regla]] = {"windows": [], "linux": []}
+
+    def regla(tipo, sistema, **campos):
+        return Regla(cve[0], "zoom", tipo, "zoom", paquete=sistema, publicada=publicada, **campos)
+
+    for linea in (" ".join(x.split()) for x in zona[1].split("\n")):
+        m = _ZOOM_NUESTRO.match(linea)
+        if not m or re.search(r"\b(VDI|SDK|Rooms?|Plugin|Controller)\b", linea, re.I):
+            continue
+        sistemas = _sistemas(m[0])
+        resto = linea[m.end():]
+        inicio = re.search(r"starting (?:on|from|with) version (\d+(?:\.\d+)+)", resto)
+        antes = re.search(r"\bbefore (?:versions? )?(.*)", resto)
+        numeros = re.findall(r"\d+(?:\.\d+)+", antes[1] if antes else resto)
+        numeros.sort(key=lambda t: [int(p) for p in t.split(".")])
+        for s in ("windows", "linux") if sistemas == [None] else sistemas:
+            if not numeros:
+                reglas[s].append(regla("sin_dato", s))
+            elif antes and "except" not in resto:
+                # "7.2.0 and 7.1.9 in their respective branches": un tramo por rama.
+                desde = [inicio[1] if inicio else None] + [n.rsplit(".", 1)[0] + ".0" for n in numeros[1:]]
+                reglas[s] += [regla("rango", s, desde=d, hasta=h) for d, h in zip(desde, numeros)]
+            elif antes:
+                reglas[s].append(regla("sin_dato", s))
+            else:
+                reglas[s] += [regla("rango", s, desde=n, hasta=n, hasta_incluye=True) for n in numeros]
+    return [r for s, lista in reglas.items() for r in lista or [regla("no_afecta", s)]]
 
 
 # ---------- MSRC (Edge) ----------

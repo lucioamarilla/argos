@@ -1,7 +1,10 @@
+import http.client
+import io
+
 import pytest
 from sqlalchemy import text
 
-from app import lectores, sync
+from app import descargas, lectores, sync
 from app.db import CENTRAL
 from app.soporte import soporte
 
@@ -94,3 +97,14 @@ def msrc(remediacion=None, nota=""):
 ])
 def test_msrc(remediacion, nota, esperado):
     assert msrc(remediacion, nota) == esperado
+
+
+def test_una_descarga_cortada_se_reintenta(monkeypatch):
+    class Cortada(io.BytesIO):
+        def read(self, *_):
+            raise http.client.IncompleteRead(b"mitad")
+
+    respuestas = [Cortada(), io.BytesIO(b"entera")]
+    monkeypatch.setattr(descargas, "_pedir", lambda url: respuestas.pop(0))
+    monkeypatch.setattr(descargas.time, "sleep", lambda s: None)
+    assert descargas.bajar("https://ejemplo", 100) == b"entera"

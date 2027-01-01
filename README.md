@@ -176,8 +176,10 @@ parches del sistema quedan en «no lo sé». En Linux, `origen` dice cómo se in
 
 ## Qué evalúa
 
-**Programas (11):** Google Chrome, Microsoft Edge, Firefox, Thunderbird, 7-Zip, Adobe Acrobat Reader,
-WinRAR, Notepad++, PostgreSQL, Apache HTTP Server y NGINX.
+**Programas (19):** Google Chrome, Microsoft Edge, Firefox, Thunderbird, 7-Zip, Adobe Acrobat Reader,
+WinRAR, Notepad++, PostgreSQL, Apache HTTP Server, NGINX, Zoom Workplace, TeamViewer, AnyDesk,
+LibreOffice, VLC, .NET Runtime (desde la 5), Java de Oracle, y Microsoft 365 y Office (2019 en adelante,
+solo en Windows).
 
 **Sistemas:** Windows 10, 11 y Server (por número de revisión); Ubuntu 22.04, 24.04 y 26.04;
 Debian 12 y 13; Red Hat 8, 9 y 10.
@@ -251,14 +253,23 @@ Dentro de `api/app/`:
 | `reportes.py`, `plantillas/reporte.html`, `soporte.py` | Reportes en PDF y soporte de sistemas |
 | `idioma.py`, `textos.py` | Español, inglés y portugués (la interfaz, en `web/src/textos.ts`) |
 | `medir.py`, `casos_conocidos.csv` | Mide el motor contra casos conocidos |
+| `comprobados.csv` | Versiones corregidas que dice el fabricante y que CVE List o NVD no traen, o traen mal |
 | `scripts/` | Inventario para Linux (`.sh`) y Windows (`.ps1`) |
 
 ## Límites
 
 - «Sin fallas conocidas» no quiere decir seguro: quiere decir que en las fuentes cargadas no hay
   ninguna para lo que se evaluó.
-- Todo programa fuera de la lista queda en «no lo sé» (.NET, Office, Java, MySQL, PHP, VLC, Zoom,
-  Teams, LibreOffice, SQL Server, clientes de acceso remoto y muchos más).
+- Todo programa fuera de la lista queda en «no lo sé» (.NET Framework, el SDK de .NET, ASP.NET Core,
+  OpenJDK y Temurin, MySQL, PHP, Teams, SQL Server, Visio, Project, ScreenConnect, VNC y muchos más).
+- Una rama sin soporte (LibreOffice 24.2, .NET 8 y 9, Java 22) no sale en verde: los avisos nuevos ya no
+  la nombran, y eso no prueba que esté bien.
+- AnyDesk y VLC no salen en verde: hay fallas de las que nadie dice qué versión las corrige.
+- Zoom instalado con el paquete MSI queda en «no lo sé»: Windows guarda `6.5.12704`, sin el tercer número.
+- Office 2016, y el 2019 o 2021 al día, quedan en «no lo sé»: terminó su soporte.
+- Java: un parche fuera de calendario (`21.0.13.0.4`) puede verse como afectado si Windows solo guarda
+  `21.0.13.0`. Las ediciones pagas `-perf` y GraalVM no se evalúan.
+- LibreOffice y VLC instalados desde Ubuntu o Debian se evalúan como paquetes del sistema.
 - Una PC Ubuntu o Debian casi nunca sale en verde: la distribución publica fallas sin corrección.
   Parte de las correcciones de Ubuntu exige Ubuntu Pro (se aclara).
 - Red Hat nunca sale en verde (la fuente solo trae lo ya corregido). Rocky, AlmaLinux y CentOS no se evalúan.

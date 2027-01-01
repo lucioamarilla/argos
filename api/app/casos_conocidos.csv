@@ -62,7 +62,7 @@ caso;programa;version;sistema;version_sistema;origen;cve;esperado;enlace;nota
 61;Google Chrome;;windows;11;;;no_lo_se;;sin versión
 62;Google Chrome;124;windows;11;;;no_lo_se;;versión incompleta
 63;7-Zip;veinticuatro;windows;11;;;no_lo_se;;versión ilegible
-64;VLC media player;3.0.21;windows;11;;;no_lo_se;;programa no reconocido
+64;Audacity;3.7.0;windows;11;;;no_lo_se;;programa no reconocido
 65;Mozilla Firefox;131.0;ubuntu;24.04;;;no_lo_se;;sin origen de instalación
 66;Adobe Acrobat Reader;24.003.20112;ubuntu;24.04;fabricante;;no_lo_se;;Reader fuera de Windows
 67;7zip;19.00;debian;10;distro;;no_lo_se;;distribución sin datos
@@ -88,3 +88,43 @@ caso;programa;version;sistema;version_sistema;origen;cve;esperado;enlace;nota
 87;Notepad++ (64-bit x64);8.8.8;windows;11;;CVE-2025-15556;afecta;https://notepad-plus-plus.org/news/v889-released/;antes de la corrección
 88;Notepad++ (64-bit x64);8.8.9;windows;11;;CVE-2025-15556;no_afecta;https://notepad-plus-plus.org/news/v889-released/;en el límite
 89;Notepad++ (64-bit x64);8.7;windows;11;;CVE-2025-15556;afecta;https://notepad-plus-plus.org/news/v889-released/;vieja
+90;Zoom Workplace (64-bit);6.3.9 (60501);windows;11;;CVE-2025-49457;afecta;https://www.zoom.com/en/trust/security-bulletin/zsb-25030/;última afectada
+91;Zoom Workplace (64-bit);6.3.10;windows;11;;CVE-2025-49457;no_afecta;https://www.zoom.com/en/trust/security-bulletin/zsb-25030/;en el límite
+92;Zoom;5.17.0;windows;11;;CVE-2025-49457;afecta;https://www.zoom.com/en/trust/security-bulletin/zsb-25030/;vieja
+93;Zoom Workplace (64-bit);6.3.60501;windows;11;;CVE-2025-49457;no_lo_se;https://www.zoom.com/en/trust/security-bulletin/zsb-25030/;el instalador MSI no dice el tercer número
+94;Zoom Workplace (64-bit);7.1.8;windows;11;;CVE-2026-108185;afecta;https://www.zoom.com/en/trust/security-bulletin/zsb-26022/;rama 7.1, antes
+95;Zoom Workplace (64-bit);7.1.9;windows;11;;CVE-2026-108185;no_afecta;https://www.zoom.com/en/trust/security-bulletin/zsb-26022/;rama 7.1, en el límite
+96;zoom;7.0.4;ubuntu;24.04;fabricante;CVE-2026-108185;no_afecta;https://www.zoom.com/en/trust/security-bulletin/zsb-26022/;Linux: anterior a la falla
+97;TeamViewer;15.61.3;windows;11;;CVE-2025-0065;afecta;https://www.teamviewer.com/en/resources/trust-center/security-bulletins/tv-2025-1001/;última rama, antes
+98;TeamViewer;15.62;windows;11;;CVE-2025-0065;no_afecta;https://www.teamviewer.com/en/resources/trust-center/security-bulletins/tv-2025-1001/;última rama, en el límite
+99;TeamViewer Host;14.7.48798;windows;11;;CVE-2025-0065;afecta;https://www.teamviewer.com/en/resources/trust-center/security-bulletins/tv-2025-1001/;rama 14, antes
+100;TeamViewer Host;14.7.48799;windows;11;;CVE-2025-0065;no_afecta;https://www.teamviewer.com/en/resources/trust-center/security-bulletins/tv-2025-1001/;rama 14, en el límite
+101;teamviewer;15.61.3;ubuntu;24.04;fabricante;CVE-2025-0065;no_afecta;https://www.teamviewer.com/en/resources/trust-center/security-bulletins/tv-2025-1001/;es solo de Windows
+102;AnyDesk;ad 9.0.4;windows;11;;CVE-2025-27918;afecta;https://download.anydesk.com/changelog.txt;antes de la corrección
+103;AnyDesk;ad 9.0.5;windows;11;;CVE-2025-27918;no_afecta;https://download.anydesk.com/changelog.txt;en el límite
+104;AnyDesk;ad 8.0.14;windows;11;;CVE-2025-27918;afecta;https://download.anydesk.com/changelog.txt;vieja
+105;AnyDesk;9.0.5;windows;11;;CVE-2025-27916;afecta;https://download.anydesk.com/changelog.txt;NVD dice hasta 9.0.4; el fabricante corrige en 9.0.6
+106;AnyDesk;9.0.6;windows;11;;CVE-2025-27916;no_afecta;https://download.anydesk.com/changelog.txt;en el límite
+107;LibreOffice 24.8.4.2;24.8.4.2;windows;11;;CVE-2025-1080;afecta;https://www.libreoffice.org/about-us/security/advisories/cve-2025-1080/;rama 24.8, antes
+108;LibreOffice 24.8.5.2;24.8.5.2;windows;11;;CVE-2025-1080;no_afecta;https://www.libreoffice.org/about-us/security/advisories/cve-2025-1080/;rama 24.8, en el límite
+109;LibreOffice 25.2.0.3;25.2.0.3;windows;11;;CVE-2025-1080;afecta;https://www.libreoffice.org/about-us/security/advisories/cve-2025-1080/;rama 25.2, antes
+110;LibreOffice 25.2.1.2;25.2.1.2;windows;11;;CVE-2025-1080;no_afecta;https://www.libreoffice.org/about-us/security/advisories/cve-2025-1080/;rama 25.2, en el límite
+111;LibreOffice 24.2.7.2;24.2.7.2;windows;11;;;no_lo_se;https://www.libreoffice.org/about-us/security/advisories/cve-2025-1080/;rama sin soporte: los avisos no la nombran
+112;VLC media player;3.0.21;windows;11;;CVE-2025-51602;afecta;https://www.videolan.org/security/sb-vlc3022.html;última afectada
+113;VLC media player;3.0.22;windows;11;;CVE-2025-51602;no_afecta;https://www.videolan.org/security/sb-vlc3022.html;en el límite
+114;VLC media player;3.0.16;windows;11;;CVE-2025-51602;afecta;https://www.videolan.org/security/sb-vlc3022.html;vieja
+115;Microsoft .NET Runtime - 8.0.11 (x64);8.0.11.34117;windows;11;;CVE-2025-21172;afecta;https://github.com/dotnet/core/blob/main/release-notes/8.0/cve.md;antes de la corrección
+116;Microsoft .NET Runtime - 8.0.12 (x64);8.0.12.34312;windows;11;;CVE-2025-21172;no_afecta;https://github.com/dotnet/core/blob/main/release-notes/8.0/cve.md;en el límite
+117;Microsoft Windows Desktop Runtime - 8.0.8 (x64);8.0.8.33916;windows;11;;CVE-2024-43483;afecta;https://github.com/dotnet/core/blob/main/release-notes/8.0/cve.md;vieja
+118;Microsoft .NET Runtime - 7.0.20 (x64);7.0.20.33720;windows;11;;;no_lo_se;https://github.com/dotnet/core/blob/main/release-notes/8.0/cve.md;rama sin soporte
+119;Java 8 Update 421 (64-bit);8.0.4210.9;windows;11;;CVE-2024-21235;afecta;https://www.oracle.com/security-alerts/cpuoct2024.html;Java 8, última afectada
+120;Java 8 Update 431 (64-bit);8.0.4310.10;windows;11;;CVE-2024-21235;no_afecta;https://www.oracle.com/security-alerts/cpuoct2024.html;Java 8, siguiente
+121;Java(TM) SE Development Kit 21.0.4 (64-bit);21.0.4.0;windows;11;;CVE-2024-21235;afecta;https://www.oracle.com/security-alerts/cpuoct2024.html;Java 21, última afectada
+122;Java(TM) SE Development Kit 21.0.5 (64-bit);21.0.5.0;windows;11;;CVE-2024-21235;no_afecta;https://www.oracle.com/security-alerts/cpuoct2024.html;Java 21, siguiente
+123;Java 8 Update 51;8.0.510.16;windows;11;;CVE-2024-21235;afecta;https://www.oracle.com/security-alerts/cpuoct2024.html;muy vieja
+124;Microsoft 365 Apps for enterprise - en-us;16.0.20625.20200;windows;11;;CVE-2026-97761;afecta;https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates;canal actual, antes
+125;Microsoft 365 Apps para empresas - es-es;16.0.20625.20206;windows;11;;CVE-2026-97761;no_afecta;https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates;canal actual, en el límite
+126;Microsoft 365 - es-es;16.0.20430.20334;windows;11;;CVE-2026-97761;no_afecta;https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates;canal mensual, en el límite
+127;Microsoft Office LTSC Professional Plus 2024 - es-es;16.0.17932.21215;windows;11;;CVE-2026-97761;afecta;https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates;por volumen, antes
+128;Microsoft Office LTSC Professional Plus 2024 - es-es;16.0.17932.21216;windows;11;;CVE-2026-97761;no_afecta;https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates;por volumen, en el límite
+129;Microsoft Office Professional Plus 2016;16.0.4266.1001;windows;11;;;no_lo_se;https://learn.microsoft.com/en-us/officeupdates/microsoft365-apps-security-updates;el instalador MSI no dice los parches

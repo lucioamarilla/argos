@@ -1,0 +1,11 @@
+cve;producto;sistema;desde;corregida;publicada;enlace;nota
+CVE-2021-25801;vlc;;;3.0.12;2021-07-26;https://github.com/videolan/vlc-3.0/compare/3.0.12...f5f8cc3ab8825f178de3f6714bfbff8b3f293fd2;la corrección ya está en el código de la 3.0.12 y no en el de la 3.0.11
+CVE-2021-25802;vlc;;;3.0.12;2021-07-26;https://github.com/videolan/vlc-3.0/compare/3.0.12...0660acc3ab64d2c3ad99cae887a438f0648faa72;la corrección ya está en el código de la 3.0.12 y no en el de la 3.0.11
+CVE-2021-25803;vlc;;;3.0.12;2021-07-26;https://github.com/videolan/vlc-3.0/compare/3.0.12...56cbe9c4b59edbdc5e1bb2687992f3bbf492eccb;la corrección ya está en el código de la 3.0.12 y no en el de la 3.0.11
+CVE-2021-25804;vlc;;;3.0.12;2021-07-26;https://github.com/videolan/vlc-3.0/compare/3.0.12...a7f577ec26d35bbd7b2a3cda89d1b41bde69de9c;la corrección ya está en el código de la 3.0.12 y no en el de la 3.0.11
+CVE-2021-34859;teamviewer;;15.0;15.21.2;2021-10-25;https://community.teamviewer.com/English/discussion/117794/august-updates-security-patches/p1;anuncio de agosto de 2021: misma versión que CVE-2021-34858
+CVE-2025-27916;anydesk;windows;;9.0.6;2025-11-06;https://download.anydesk.com/changelog.txt;NVD dice otra versión; vale la del fabricante
+CVE-2025-27917;anydesk;windows;;9.0.5;2025-11-06;https://download.anydesk.com/changelog.txt;NVD dice otra versión; vale la del fabricante
+CVE-2025-27917;anydesk;linux;;7.0.0;2025-11-06;https://download.anydesk.com/changelog.txt;NVD dice otra versión; vale la del fabricante
+CVE-2025-27918;anydesk;windows;;9.0.5;2025-11-06;https://download.anydesk.com/changelog.txt;NVD dice otra versión; vale la del fabricante
+CVE-2025-27918;anydesk;linux;;7.0.0;2025-11-06;https://download.anydesk.com/changelog.txt;NVD dice otra versión; vale la del fabricante

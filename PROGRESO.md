@@ -75,6 +75,25 @@ Se frena al final de cada etapa.
 - Límite: si en otra pestaña entrás con otra cuenta, la primera puede mostrar un instante lo que ya
   había leído. Los avisos que ya están en pantalla no cambian de idioma.
 
+## Ocho programas más (31/12/2026, falta que lo apruebes)
+- Zoom, TeamViewer, AnyDesk, LibreOffice, VLC, .NET Runtime, Java de Oracle, y Microsoft 365 y Office: 19 en total.
+  Cada uno con 3 casos o más sacados a mano del aviso oficial (casos 90 a 129).
+- Fuentes nuevas: notas de seguridad de Office (compilación corregida de cada canal; MSRC no la da en todos
+  los meses), versiones publicadas de .NET, boletines de Zoom (CVE List dice «see references») y
+  `comprobados.csv`, a mano. Ahí está AnyDesk: NVD da mal la versión corregida de CVE-2025-27916, 27917 y 27918.
+- Ramas: si un aviso no nombra la rama instalada, solo se descarta si el fabricante la siguió nombrando
+  después de esa fecha. Si no, «no lo sé».
+- Para agregar un programa: subir `CATALOGO` en `sync.py`. Obliga a releer CVE List y NVD enteros.
+- Una descarga cortada a la mitad ahora se reintenta.
+- Afuera, en «no lo sé»: .NET Framework (se corrige con Windows y su versión no dice los parches), SDK de .NET,
+  ASP.NET Core, otros Java (OpenJDK, Temurin), Office 2016, Visio y Project.
+- Falta: confirmar con un Windows real los nombres y versiones que guarda cada programa. Salen de lo
+  documentado, no de una PC. Los boletines de Zoom se leen de los últimos 20 más tres anteriores.
+- 129 casos contra la base real: 125 aciertos, 0 falsos negativos, 0 falsos positivos, 4 «no lo sé» (los 3 de
+  antes y AnyDesk 9.0.6, por otras fallas de AnyDesk sin versión corregida). El caso 64 usaba VLC como programa
+  no reconocido; ahora usa Audacity.
+- 517 tests. No se recorrieron las pantallas en el navegador después de este cambio.
+
 ## Formato de carga (aprobado)
 CSV: UTF-8, `;`, una fila por programa; la empresa va en la URL (`POST /empresas/{id}/carga`,
 el archivo es el cuerpo, `Content-Type: text/csv` o `application/json`).
@@ -151,9 +170,8 @@ atribuir (columnas de más o de menos) rechaza el archivo. Límite: 5 MB y 20.00
   - Red Hat nunca sale verde: la fuente cargada solo trae lo ya corregido.
   - Office 2016, 2019 y 2021 quedan "no lo sé" avisando que terminó su soporte.
   - La base de vulnerabilidades pasó a unos 410 MB.
-- Sin fuente comprobada, quedan en "no lo sé" (pendientes): .NET, MySQL, MariaDB, Tomcat, PHP, Docker,
-  Java, Microsoft Office, VLC, Zoom, Teams, TeamViewer, AnyDesk, ScreenConnect, VNC, LibreOffice,
-  SQL Server, Visual C++ Redistributable, Foxit, Exchange y SharePoint.
+- Sin fuente comprobada, quedan en "no lo sé" (pendientes): MySQL, MariaDB, Tomcat, PHP, Docker,
+  Teams, ScreenConnect, VNC, SQL Server, Visual C++ Redistributable, Foxit, Exchange y SharePoint.
 - `python -m app.ficticios` ahora carga directo en la base y actualiza las empresas si ya existen.
 
 ## Etapa 9: historial, fuentes y primer uso

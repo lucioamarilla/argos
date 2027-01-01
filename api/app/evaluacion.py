@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
 from app import versiones
-from app.catalogo import Reconocido, reconocer
+from app.catalogo import PRODUCTOS, Reconocido, reconocer
 from app.soporte import OFFICE, SIN_SOPORTE, soporte
 from app.idioma import tr
 
@@ -36,10 +36,24 @@ FUENTES_FABRICANTE = {
     "nginx": ("cvelist",),
     "winrar": ("cvelist", "nvd"),
     "notepad": ("cvelist",),
+    "zoom": ("cvelist", "nvd", "zoom"),
+    "teamviewer": ("cvelist", "nvd"),
+    "anydesk": ("cvelist", "nvd"),
+    "libreoffice": ("cvelist", "nvd"),
+    "vlc": ("cvelist", "nvd"),
+    "dotnet": ("cvelist", "dotnet"),
+    "java": ("cvelist",),
+    "office": ("office",),
 }
+# En estos, `paquete` dice para qué sistema es la regla (None = todos). El número es cuántos
+# segmentos de la versión identifican una rama con correcciones propias; 0 = una sola rama.
+CON_SISTEMA = {"zoom": 0, "anydesk": 0, "teamviewer": 1, "libreoffice": 2, "vlc": 1, "dotnet": 1,
+               "java": 1}
+_SOLO_WINDOWS = ("reader", "office")
 # Segmentos mínimos: "124" no alcanza para saber qué compilación de Chrome es.
 _SEGMENTOS = {"chrome": 4, "edge": 4, "reader": 3, "postgresql": 2, "apache": 3, "nginx": 3,
-              "winrar": 2}
+              "winrar": 2, "zoom": 3, "teamviewer": 2, "anydesk": 3, "libreoffice": 3, "vlc": 3,
+              "dotnet": 3, "office": 4}
 _DISTROS = {
     ("ubuntu", "20.04"), ("ubuntu", "22.04"), ("ubuntu", "24.04"), ("ubuntu", "26.04"),
     ("debian", "11"), ("debian", "12"), ("debian", "13"),
@@ -117,8 +131,8 @@ def ecosistema_de(programa: Programa, que: Reconocido) -> tuple[str | None, str 
         return None, None
     if sistema not in ("ubuntu", "debian"):
         return None, tr("No se sabe en qué sistema está instalado")
-    if que.producto == "reader":
-        return None, tr("Adobe Acrobat Reader solo se evalúa en Windows")
+    if que.producto in _SOLO_WINDOWS:
+        return None, tr("{programa} solo se evalúa en Windows", programa=PRODUCTOS[que.producto])
     if origen in ("fabricante", "snap", "flatpak"):
         return None, None
     if origen != "distro":
@@ -160,6 +174,72 @@ def _por_ramas(v, reglas: list[Regla]) -> bool | None:
     if misma:
         return v < max(misma)
     return v < max(fijas)
+
+
+def _ramas_vigentes(reglas: list[Regla], largo: int) -> dict[tuple, str]:
+    """Hasta qué fecha el fabricante siguió nombrando cada rama en avisos nuevos."""
+    ultimo: dict[tuple, str] = {}
+    for r in reglas:
+        # Un CVE viejo publicado años después no prueba que la rama siga viva.
+        if not r.publicada or int(r.publicada[:4]) - int(r.cve[4:8]) > 1:
+            continue
+        if r.desde and (d := versiones.numerica(r.desde)):
+            ultimo[d[:largo]] = max(ultimo.get(d[:largo], ""), r.publicada)
+    return ultimo
+
+
+def _con_ramas(v, reglas: list[Regla], sistema: str, largo: int, vigentes: dict) -> bool | None:
+    """Rangos por rama. Que un aviso no nombre una rama solo la descarta si seguía con soporte."""
+    reglas = [r for r in reglas if r.paquete in (None, sistema)]
+    if not reglas:
+        return False            # es de otro sistema
+
+    def juicio(r: Regla) -> bool | None:
+        if r.tipo == "rango":
+            return _en_rango(v, r)
+        if r.tipo == "no_afecta":
+            return False
+        if r.tipo == "corregida":
+            # Dice desde cuál está corregido, no si lo anterior estaba afectado.
+            fija = versiones.numerica(r.hasta)
+            return False if fija and v >= fija else None
+        return True if r.tipo == "exacta" and versiones.numerica(r.desde) == v else None
+
+    def de_la_rama(r: Regla) -> bool:
+        return any((n := versiones.numerica(t)) and n[:largo] == v[:largo]
+                   for t in (r.desde, r.hasta) if t)
+
+    propias = [r for r in reglas if de_la_rama(r)]
+    juicios = [juicio(r) for r in propias or reglas]
+    if True in juicios:
+        return True
+    if propias:
+        return False if False in juicios else None
+    if any(r.tipo == "no_afecta" for r in reglas):
+        return False
+    topes = [versiones.numerica(r.hasta) for r in reglas if r.tipo == "rango" and r.hasta]
+    if topes and None not in topes and v > max(topes):
+        return False
+    anuncio = min((r.publicada for r in reglas if r.publicada), default=None)
+    return False if anuncio and vigentes.get(v[:largo], "") >= anuncio else None
+
+
+def _office(v, reglas: list[Regla], linea: str | None) -> bool | None:
+    """Cada línea de Office (la dice la compilación instalada) tiene su propia corrección."""
+    fijas = [n for r in reglas if r.hasta and (n := versiones.numerica(r.hasta))]
+    if not fijas:
+        return None
+    misma = [versiones.numerica(r.hasta) for r in reglas if linea and r.paquete == linea]
+    if misma:
+        if v in misma or v > max(misma):
+            return False
+        return True if v < min(misma) else None
+    if v[2] > max(f[2] for f in fijas):
+        # Más nueva que la corrección. Si Microsoft nunca la nombró puede ser de prueba.
+        return False if linea else None
+    # Una línea de Microsoft 365 que ya no recibe correcciones quedó afectada. Las de volumen
+    # (2019, 2021, 2024) tienen su propio soporte: si no las nombran, no se sabe.
+    return True if linea and not linea.endswith("volumen") else None
 
 
 def _firefox(v, esr: bool, reglas: list[Regla], fin_esr: dict[int, str]) -> bool | None:
@@ -248,6 +328,10 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
             motivo = tr("Office {n} terminó su soporte el {fecha}", n=m[1], fecha=f"{OFFICE[m[1]]:%d/%m/%Y}")
         return Resultado(NO_SE, motivos=[motivo], version=programa.version)
     res = Resultado(NO_SE, producto=que.producto, version=programa.version)
+    sin_soporte = None
+    if que.producto == "office" and (m := _OFFICE.match(programa.nombre)) and OFFICE[m[1]] < ahora.date():
+        sin_soporte = tr("Office {n} terminó su soporte el {fecha}", n=m[1], fecha=f"{OFFICE[m[1]]:%d/%m/%Y}")
+        res.motivos.append(sin_soporte)
 
     ecosistema, motivo = ecosistema_de(programa, que)
     if motivo:
@@ -275,6 +359,8 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
             texto = texto.split("-")[0]   # revisión del empaquetado: 138.0.7204.96-1
         if que.producto == "firefox" and texto.lower().endswith("esr"):
             texto, esr = texto[:-3], True
+        if que.producto in CON_SISTEMA or que.producto == "office":
+            texto = versiones.instalada(que.producto, programa.nombre, texto)
         v = versiones.numerica(texto, _SEGMENTOS.get(que.producto, 1))
         if v is None:
             res.motivos.append(tr("No se puede leer la versión '{v}'", v=programa.version[:40]))
@@ -284,6 +370,11 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
     viejas = [f for f, t in res.fuentes.items() if t is None or ahora - t > VIGENCIA_FUENTE]
 
     fines = _fines_esr(reglas) if que.producto == "firefox" else {}
+    largo = CON_SISTEMA.get(que.producto, 0)
+    vigentes = _ramas_vigentes(reglas, largo) if largo else {}
+    linea = next((r.paquete for r in reglas if r.hasta and versiones.numerica(r.hasta)[2] == v[2]),
+                 None) if que.producto == "office" else None
+    sistema = "windows" if (programa.sistema or "").lower() == "windows" else "linux"
     por_cve: dict[str, list[Regla]] = defaultdict(list)
     for r in reglas:
         por_cve[r.cve].append(r)
@@ -293,10 +384,18 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
         # CVE List (publicada por Google) reconoce como de Chrome.
         if que.producto == "chrome" and all(r.fuente == "nvd" for r in propias):
             continue
+        # Las versiones publicadas de .NET traen también las fallas de ASP.NET Core y del SDK.
+        if que.producto == "dotnet" and all(r.fuente == "dotnet" for r in propias):
+            continue
         if ecosistema:
             juicios = [(_regla_distro(programa.version.strip(), r), r) for r in propias]
         elif que.producto == "firefox":
             juicios = [(_firefox(v, esr, propias, fines), propias[0])]
+        elif que.producto == "office":
+            juicios = [(_office(v, propias, linea), propias[0])]
+        elif que.producto in CON_SISTEMA:
+            propias = sorted(propias, key=lambda r: r.fuente == "nvd")
+            juicios = [(_con_ramas(v, propias, sistema, largo, vigentes), propias[0])]
         else:
             fijas = [r for r in propias if r.tipo == "corregida"]
             juicios = [(_regla_fabricante(v, r, que.producto), r)
@@ -307,7 +406,7 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
         afectan = sorted((r for j, r in juicios if j is True), key=lambda r: r.fuente == "nvd")
         if afectan:
             res.fallas.append(Falla(
-                cve, _corrige(v, propias, ecosistema, que.producto, esr), afectan[0].fuente,
+                cve, _corrige(v, propias, ecosistema, que.producto, esr, sistema, linea), afectan[0].fuente,
                 afectan[0].publicada, cve in datos.kev, datos.epss.get(cve),
             ))
         elif not any(j is False for j, _ in juicios):
@@ -316,6 +415,13 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
     abandonada = _sin_avisos(ecosistema, reglas, ahora.date()) if ecosistema else None
     if abandonada:
         res.motivos.append(abandonada)
+    abandonada = abandonada or sin_soporte
+    if que.producto in CON_SISTEMA and por_cve:
+        # Recién agregado al catálogo: todavía no llegaron los datos de todas sus fuentes.
+        faltan = set(necesarias) - {r.fuente for r in reglas}
+        if faltan:
+            abandonada = tr("Fuente sin actualizar: {fuente}", fuente=", ".join(sorted(faltan)))
+            res.motivos.append(abandonada)
     res.fallas.sort(key=lambda f: (not f.en_kev, -(f.epss or 0), f.cve))
     res.inciertas.sort()
     if viejas:
@@ -337,7 +443,7 @@ def evaluar(programa: Programa, datos: Datos, ahora: datetime | None = None) -> 
     return res
 
 
-def _corrige(v, reglas, ecosistema, producto, esr) -> str | None:
+def _corrige(v, reglas, ecosistema, producto, esr, sistema, linea) -> str | None:
     """Versión que corrige ese CVE en la rama instalada, si la fuente la dice."""
     if ecosistema:
         return next((r.hasta for r in reglas if r.tipo == "corregida"), None)
@@ -345,9 +451,15 @@ def _corrige(v, reglas, ecosistema, producto, esr) -> str | None:
         reglas = [r for r in reglas if r.paquete == ("esr" if esr else "release")]
     if producto == "reader":
         reglas = [r for r in reglas if not r.paquete or r.paquete == _rama_reader(v)]
+    if producto in CON_SISTEMA:
+        reglas = [r for r in reglas if r.paquete in (None, sistema)]
     topes = [(versiones.numerica(r.hasta), r.hasta) for r in reglas
              if r.hasta and not r.hasta_incluye]
     topes = [(n, t) for n, t in topes if n and n > v]
+    if producto == "office":
+        # La de su propio canal; si ya no recibe correcciones, la más nueva.
+        misma = [(versiones.numerica(r.hasta), r.hasta) for r in reglas if r.paquete == linea]
+        return (min(misma) if misma else max(topes))[1] if topes else None
     misma = [x for x in topes if x[0][0] == v[0]]
     return min(misma or topes)[1] if topes else None
 
@@ -380,6 +492,8 @@ def juzgar_cve(programa: Programa, resultado: Resultado, datos: Datos, cve: str,
     if motivo or not propias or cve in resultado.inciertas:
         return NO_SE
     if que.producto == "chrome" and all(r.fuente == "nvd" for r in propias):
+        return NO_SE
+    if que.producto == "dotnet" and all(r.fuente == "dotnet" for r in propias):
         return NO_SE
     # Sin fuentes consultadas (versión ilegible o vacía) o vencidas: no se descarta.
     if not resultado.fuentes or any(

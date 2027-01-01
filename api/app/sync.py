@@ -6,6 +6,7 @@
 Si una fuente falla, sus datos anteriores quedan como estaban y no se actualiza
 ultimo_exito: el motor la va a ver vieja y va a responder "no lo sé".
 """
+import csv
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ import urllib.error
 import zipfile
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import yaml
 from sqlalchemy import bindparam, text
@@ -40,7 +42,21 @@ CVE_API = "https://cveawg.mitre.org/api/cve/"
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 REDHAT = "https://osv-vulnerabilities.storage.googleapis.com/Red%20Hat/all.zip"
 NVD_CPE = ["cpe:2.3:a:7-zip:7-zip", "cpe:2.3:a:google:chrome", "cpe:2.3:a:rarlab:winrar",
-           "cpe:2.3:a:adobe:acrobat_reader", "cpe:2.3:a:adobe:acrobat_reader_dc"]
+           "cpe:2.3:a:adobe:acrobat_reader", "cpe:2.3:a:adobe:acrobat_reader_dc",
+           "cpe:2.3:a:zoom:zoom", "cpe:2.3:a:zoom:meetings", "cpe:2.3:a:zoom:workplace",
+           "cpe:2.3:a:zoom:workplace_desktop", "cpe:2.3:a:teamviewer:teamviewer",
+           "cpe:2.3:a:teamviewer:remote", "cpe:2.3:a:teamviewer:full_client",
+           "cpe:2.3:a:teamviewer:host", "cpe:2.3:a:anydesk:anydesk",
+           "cpe:2.3:a:libreoffice:libreoffice", "cpe:2.3:a:videolan:vlc_media_player"]
+# Subirlo al agregar programas: obliga a releer todo lo ya publicado, no solo lo nuevo.
+CATALOGO = 2
+OFFICE = ("https://learn.microsoft.com/en-us/officeupdates/"
+          "microsoft365-apps-security-updates")
+DOTNET = "https://builds.dotnet.microsoft.com/dotnet/release-metadata/"
+ZOOM = "https://www.zoom.com/en/trust/security-bulletin/"
+# La lista muestra los últimos veinte. De los anteriores, los que ni CVE List ni NVD explican.
+ZOOM_ANTERIORES = ["ZSB-23025", "ZSB-24029", "ZSB-25024"]
+COMPROBADOS = Path(__file__).with_name("comprobados.csv")
 MSRC = "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
 MOZILLA = ("https://github.com/mozilla/foundation-security-advisories/"
            "archive/refs/heads/master.tar.gz")
@@ -131,7 +147,9 @@ def _registros_zip(ruta: str):
 def _nuestro(crudo: bytes) -> bool:
     bajo = crudo.lower()
     return any(p in bajo for p in (b"chrome", b"7-zip", b"7zip", b"acrobat", b"postgresql",
-                                   b"apache http server", b"nginx", b"winrar", b"notepad"))
+                                   b"apache http server", b"nginx", b"winrar", b"notepad",
+                                   b"zoom", b"teamviewer", b"anydesk", b"libreoffice",
+                                   b"videolan", b"java se", b'".net '))
 
 
 def _ultima_publicacion() -> tuple[str, str]:
@@ -200,7 +218,7 @@ def _cvelist_delta(conexion, url: str) -> None:
 def sincronizar_cvelist(conexion, marca: dict) -> dict:
     hoy = datetime.now(timezone.utc).date()
     dia = marca.get("dia")
-    if not dia or hoy - date.fromisoformat(dia) > timedelta(days=20):
+    if not dia or marca.get("catalogo") != CATALOGO or hoy - date.fromisoformat(dia) > timedelta(days=20):
         dia = _cvelist_completo(conexion)
     d = date.fromisoformat(dia)
     while d < hoy:
@@ -218,7 +236,7 @@ def sincronizar_cvelist(conexion, marca: dict) -> dict:
         _cvelist_delta(
             conexion, f"{CVELIST}/download/cve_{dia}_{hora}Z/{dia}_delta_CVEs_at_{hora}Z.zip"
         )
-    return {"dia": hoy.isoformat()}
+    return {"dia": hoy.isoformat(), "catalogo": CATALOGO}
 
 
 def sincronizar_nvd(conexion, marca: dict) -> dict:
@@ -235,7 +253,7 @@ def sincronizar_nvd(conexion, marca: dict) -> dict:
             inicio += 2000
             reglas += [r for r in lectores.leer_nvd(pagina) if (r.publicada or "") >= DESDE]
     guardar(conexion, "nvd", None, exigir(list(dict.fromkeys(reglas)), 1000, "nvd"))
-    return {}
+    return {"catalogo": CATALOGO}
 
 
 def sincronizar_msrc(conexion, marca: dict) -> dict:
@@ -256,6 +274,51 @@ def sincronizar_msrc(conexion, marca: dict) -> dict:
     if parches < 1000:
         raise ValueError(f"msrc quedó con {parches} parches de Windows")
     return {"documentos": vistos}
+
+
+def sincronizar_office(conexion, marca: dict) -> dict:
+    """Notas de versión de Microsoft: la única fuente que dice la compilación de cada canal."""
+    reglas = [r for r in lectores.leer_office(bajar(OFFICE, 20 * MB).decode("utf-8", "replace"))
+              if r.publicada >= DESDE]
+    exigir(reglas, 2000, "office")
+    ultima = max(r.publicada for r in reglas)
+    # Sale todos los meses: si la última es vieja, cambió la página y no se está leyendo bien.
+    if date.today() - date.fromisoformat(ultima) > timedelta(days=75):
+        raise ValueError(f"office: el último aviso leído es del {ultima}")
+    guardar(conexion, "office", None, reglas)
+    return {}
+
+
+def sincronizar_dotnet(conexion, marca: dict) -> dict:
+    reglas = []
+    for rama in bajar_json(DOTNET + "releases-index.json", MB)["releases-index"]:
+        canal = str(rama.get("channel-version"))
+        if re.fullmatch(r"\d{1,2}\.\d", canal) and float(canal) >= 5:
+            reglas += lectores.leer_dotnet(bajar_json(f"{DOTNET}{canal}/releases.json", 20 * MB))
+    guardar(conexion, "dotnet", None, exigir([r for r in reglas if (r.publicada or "") >= DESDE],
+                                             100, "dotnet"))
+    return {}
+
+
+def sincronizar_zoom(conexion, marca: dict) -> dict:
+    lista = lectores.boletines_zoom(bajar(ZOOM, 5 * MB).decode("utf-8", "replace"))
+    exigir(lista, 10, "zoom")
+    # Los de la lista se releen siempre: Zoom los corrige después de publicarlos.
+    for boletin in lista + [b for b in ZOOM_ANTERIORES if b not in marca.get("anteriores", [])]:
+        pagina = bajar(f"{ZOOM}{boletin.lower()}/", 5 * MB).decode("utf-8", "replace")
+        guardar(conexion, "zoom", boletin, lectores.leer_zoom(pagina))
+    return {"anteriores": ZOOM_ANTERIORES}
+
+
+def sincronizar_comprobados(conexion, marca: dict) -> dict:
+    """Correcciones que el fabricante dice, pero que no están en CVE List ni en NVD."""
+    with COMPROBADOS.open(encoding="utf-8", newline="") as archivo:
+        reglas = [lectores.Regla(f["cve"], "comprobados", "rango", f["producto"],
+                                 paquete=f["sistema"] or None,
+                                 desde=f["desde"] or None, hasta=f["corregida"],
+                                 publicada=f["publicada"]) for f in csv.DictReader(archivo, delimiter=";")]
+    guardar(conexion, "comprobados", None, exigir(reglas, 1, "comprobados"))
+    return {}
 
 
 def sincronizar_mozilla(conexion, marca: dict) -> dict:
@@ -364,6 +427,10 @@ FUENTES = {
     "ubuntu": ("Ubuntu (OSV)", sincronizar_ubuntu),
     "redhat": ("Red Hat (OSV)", sincronizar_redhat),
     "msrc": ("Microsoft MSRC", sincronizar_msrc),
+    "office": ("Notas de seguridad de Office", sincronizar_office),
+    "dotnet": ("Versiones de .NET", sincronizar_dotnet),
+    "zoom": ("Boletines de Zoom", sincronizar_zoom),
+    "comprobados": ("Comprobados a mano", sincronizar_comprobados),
     "nvd": ("NVD", sincronizar_nvd),
     "cvelist": ("CVE List", sincronizar_cvelist),
     "epss": ("FIRST EPSS", sincronizar_epss),
@@ -382,7 +449,8 @@ def actualizar(central, fallidas: dict, cada: timedelta = CADA) -> None:
                 text("SELECT ultimo_exito, marca FROM fuentes WHERE fuente_id = :f"), {"f": fuente}
             ).one()
         reciente = ahora - fallidas.get(fuente, ahora - CADA) < REINTENTO and cada == CADA
-        if (ultimo and ahora - ultimo < cada) or reciente:
+        ampliado = fuente in ("cvelist", "nvd") and (marca or {}).get("catalogo") != CATALOGO
+        if (ultimo and ahora - ultimo < cada and not ampliado) or reciente:
             continue
         log.info("Sincronizando %s", fuente)
         inicio = time.monotonic()

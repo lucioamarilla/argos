@@ -1,4 +1,5 @@
 """Descargas con tamaño máximo. Todo lo que llega de una fuente es no confiable."""
+import http.client
 import json
 import os
 import time
@@ -37,7 +38,7 @@ def bajar(url: str, maximo: int, intentos: int = 3) -> bytes:
             if len(cuerpo) > maximo:
                 raise ValueError(f"Respuesta más grande que {maximo // MB} MB: {url}")
             return cuerpo
-        except OSError as error:
+        except (OSError, http.client.IncompleteRead) as error:
             # Un 404 no se arregla reintentando.
             if getattr(error, "code", None) == 404 or intento == intentos:
                 raise

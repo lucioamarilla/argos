@@ -5,6 +5,7 @@ import { t } from './idioma'
 
 const FUENTE: Record<string, string> = {
   cvelist: 'CVE List', nvd: 'NVD', msrc: 'Microsoft', mozilla: 'Mozilla', debian: 'Debian', ubuntu: 'Ubuntu',
+  office: 'Microsoft', dotnet: 'Microsoft', zoom: 'Zoom', comprobados: 'Aviso del fabricante',
 }
 const nombre = (p: Programa) => p.producto_nombre ?? p.nombre
 

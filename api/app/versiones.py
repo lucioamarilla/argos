@@ -25,6 +25,47 @@ def numerica(texto: str | None, segmentos_minimos: int = 1) -> tuple[int, ...] |
     return tuple(partes + [0] * (5 - len(partes)))
 
 
+def java(texto: str | None) -> str | None:
+    """Lleva cualquier forma de Oracle a números: '8u511-b32' -> '8.0.511.32'.
+
+    Windows registra el 8u511 como 8.0.5110.9 (la actualización por diez y la compilación).
+    """
+    t = (texto or "").strip().lower()
+    if m := re.fullmatch(r"(?:1\.)?([5-8])(?:\.0)?(?:u|_|\.0_)(\d{1,4})(?:-?b(\d{1,3}))?", t):
+        # Sin compilación es la versión general; las de parche empiezan en b31.
+        return f"{m[1]}.0.{int(m[2])}.{int(m[3] or 30)}"
+    if m := re.fullmatch(r"([5-8])\.0\.(\d{2,5})0(?:\.(\d{1,4}))?", t):
+        return f"{m[1]}.0.{int(m[2])}.{int(m[3] or 0)}"
+    if m := re.fullmatch(r"((?:9|[1-9]\d)(?:\.\d{1,5}){0,4})(?:\+\d{1,4})?", t):
+        return m[1]
+    return None
+
+
+def instalada(producto: str, nombre: str, texto: str) -> str | None:
+    """La versión instalada en la forma en que la escriben los avisos. None si no se sabe."""
+    t = texto.strip()
+    if producto == "zoom":
+        t = re.sub(r"\s*\(\d{1,8}\)$", "", t)
+        # El instalador MSI registra "6.5.12704": falta el tercer número, no se puede comparar.
+        m = re.fullmatch(r"\d+\.\d+\.(\d+)(\.\d+)?", t)
+        return t if m and int(m[1]) < 1000 else None
+    if producto == "anydesk":
+        return re.sub(r"^ad(?:_msi)?\s+", "", t, flags=re.I)
+    if producto == "libreoffice":
+        return ".".join(t.split(".")[:3])       # el cuarto número es la prueba previa
+    if producto == "dotnet":
+        # Algunos componentes registran "64.44.23191"; el nombre trae la versión de verdad.
+        if m := re.search(r"\b(\d{1,2}\.\d{1,2}\.\d{1,3})\b", nombre):
+            return m[1]
+        m = re.fullmatch(r"(\d{1,2})\.\d\.(\d{1,2})(\.\d+)?", t)
+        return t if m and int(m[1]) < 40 else None
+    if producto == "java":
+        return java(t)
+    if producto == "office":
+        return t if re.fullmatch(r"16\.0\.\d{5}\.\d{4,5}", t) else None
+    return t
+
+
 # Orden de dpkg: https://www.debian.org/doc/debian-policy/ch-controlfields.html#version
 _DPKG = re.compile(r"(?:(\d{1,9}):)?(\d[A-Za-z0-9.+~:-]*?)(?:-([A-Za-z0-9+.~]+))?")
 

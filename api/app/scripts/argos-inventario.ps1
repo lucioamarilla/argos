@@ -70,7 +70,7 @@ try {
     $avisos.Add("No se pudieron leer los programas instalados por usuario")
 }
 # Los ocultos ("componentes del sistema") se saltean salvo que sean de los que Argos evalúa.
-$evaluados = 'Chrome|Edge|Firefox|Thunderbird|7-Zip|Acrobat|WinRAR|Notepad\+\+|PostgreSQL|Apache HTTP|nginx'
+$evaluados = 'Chrome|Edge|Firefox|Thunderbird|7-Zip|Acrobat|WinRAR|Notepad\+\+|PostgreSQL|Apache HTTP|nginx|^Zoom|TeamViewer|AnyDesk|LibreOffice|VLC|^Java'
 
 $programas = @{}
 foreach ($clave in $claves) {

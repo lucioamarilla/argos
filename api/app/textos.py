@@ -220,9 +220,9 @@ TEXTOS: dict[str, tuple[str, str]] = {
     'No se sabe en qué sistema está instalado':
         ('It is unknown which system it is installed on',
          'Não se sabe em qual sistema está instalado'),
-    'Adobe Acrobat Reader solo se evalúa en Windows':
-        ('Adobe Acrobat Reader is only evaluated on Windows',
-         'O Adobe Acrobat Reader só é avaliado no Windows'),
+    '{programa} solo se evalúa en Windows':
+        ('{programa} is only evaluated on Windows',
+         '{programa} só é avaliado no Windows'),
     'No se sabe cómo se instaló (distribución o fabricante)':
         ('It is unknown how it was installed (distribution or vendor)',
          'Não se sabe como foi instalado (distribuição ou fabricante)'),

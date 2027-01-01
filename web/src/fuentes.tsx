@@ -7,6 +7,8 @@ const PARA_QUE: Record<string, Clave> = {
   cvelist: 'Lista general de fallas', kev: 'Fallas usadas en ataques', epss: 'Probabilidad de que se explote',
   nvd: 'Versiones que faltan en CVE List', msrc: 'Windows y Edge', mozilla: 'Firefox y Thunderbird',
   ubuntu: 'Paquetes de Ubuntu', debian: 'Paquetes de Debian', redhat: 'Paquetes de Red Hat',
+  office: 'Microsoft 365 y Office', dotnet: 'Qué versión de .NET corrige cada falla', zoom: 'Zoom',
+  comprobados: 'Correcciones que faltan en las demás fuentes',
 }
 const hora = (iso: string | null) => iso ? new Date(iso).toLocaleString(locale(), { hourCycle: 'h23' }) : t('nunca')
 
